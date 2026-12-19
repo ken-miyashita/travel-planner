@@ -24,3 +24,15 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@layer components {
+  .input {
+    @apply rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700;
+  }
+  .button {
+    @apply rounded-md bg-foreground px-4 py-2 text-background disabled:opacity-50;
+  }
+  .button-secondary {
+    @apply rounded-md border border-zinc-300 px-4 py-2 dark:border-zinc-700;
+  }
+}

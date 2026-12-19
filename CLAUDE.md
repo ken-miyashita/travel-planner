@@ -4,7 +4,7 @@
 
 ## プロジェクトの状況
 
-`docs/dev-plan.md` の段階 1（土台づくり）を進めている。テストの仕組みはまだない。
+`docs/dev-plan.md` の段階 2（手入力での保存と一覧）まで実装済み。テストの仕組みはまだない。
 
 ## コマンド
 
@@ -16,6 +16,8 @@
 
 - Next.js 16（App Router、`src/app/`）。`next.config.ts` で Cache Components を有効にしているので、リクエストごとのデータ（`cookies()`、`connection()`、キャッシュしない fetch など）を読むコンポーネントは `<Suspense>` で囲む
 - Supabase クライアントは `src/lib/supabase/`。サーバー側は `server.ts`、ブラウザ側は `client.ts`、環境変数の読み取りは `env.ts`
+- ログインは Supabase Auth のメールとパスワード。`src/proxy.ts` が cookie のセッションを更新し、未ログインなら `/login` に送る。データを読み書きする前には必ず `src/lib/auth.ts` の `requireUser()` を呼ぶ
+- データベースのテーブルは `supabase/migrations/` の SQL で定義する。Supabase の SQL Editor で手で実行する（CLI は使っていない）。行レベルセキュリティで本人のデータだけを読み書きできるようにしている
 - 環境変数は `.env.example` を `.env.local` にコピーして値を入れる。Vercel では同じ名前の環境変数をプロジェクト設定に入れる
 
 ## Next.js について
