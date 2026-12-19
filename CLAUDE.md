@@ -4,7 +4,23 @@
 
 ## プロジェクトの状況
 
-仕様（下記）は決まっていますが、ソースコードはまだありません。ビルド、テスト、lint の仕組みもまだありません。コードを追加したら、実際に使うビルド・テスト・lint のコマンドと、全体構成の概要をこのファイルに追記してください。
+`docs/dev-plan.md` の段階 1（土台づくり）を進めている。テストの仕組みはまだない。
+
+## コマンド
+
+- `npm run dev`: 開発サーバー（http://localhost:3000）
+- `npm run build`: 本番ビルド（型チェックも含む）
+- `npm run lint`: ESLint
+
+## 構成
+
+- Next.js 16（App Router、`src/app/`）。`next.config.ts` で Cache Components を有効にしているので、リクエストごとのデータ（`cookies()`、`connection()`、キャッシュしない fetch など）を読むコンポーネントは `<Suspense>` で囲む
+- Supabase クライアントは `src/lib/supabase/`。サーバー側は `server.ts`、ブラウザ側は `client.ts`、環境変数の読み取りは `env.ts`
+- 環境変数は `.env.example` を `.env.local` にコピーして値を入れる。Vercel では同じ名前の環境変数をプロジェクト設定に入れる
+
+## Next.js について
+
+@AGENTS.md
 
 ## 仕様
 
