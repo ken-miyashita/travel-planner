@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { addSavedPage, signOut } from "./actions";
 import { SavedPageForm } from "./saved-page-form";
-import { listSavedPages } from "@/lib/saved-pages";
+import { SavedPagesMap, type MapPage } from "./saved-pages-map";
+import { listSavedPages, type SavedPage } from "@/lib/saved-pages";
 
 export default function Home() {
   return (
@@ -21,22 +22,40 @@ export default function Home() {
         <SavedPageForm action={addSavedPage} submitLabel="保存" resetOnSuccess />
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">保存した場所</h2>
-        <Suspense fallback={<p className="text-zinc-500">読み込み中…</p>}>
-          <SavedPageList />
-        </Suspense>
-      </section>
+      <Suspense fallback={<p className="text-zinc-500">読み込み中…</p>}>
+        <SavedPagesSection />
+      </Suspense>
     </main>
   );
 }
 
-async function SavedPageList() {
+async function SavedPagesSection() {
   const pages = await listSavedPages();
-  if (pages.length === 0) {
-    return <p className="text-zinc-500">まだ保存した場所はありません。</p>;
-  }
+  const mapPages: MapPage[] = pages.flatMap((p) =>
+    p.lat != null && p.lng != null
+      ? [{ id: p.id, title: p.title, url: p.url, tags: p.tags, lat: p.lat, lng: p.lng }]
+      : [],
+  );
 
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">地図</h2>
+        <SavedPagesMap pages={mapPages} />
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">保存した場所</h2>
+        {pages.length === 0 ? (
+          <p className="text-zinc-500">まだ保存した場所はありません。</p>
+        ) : (
+          <SavedPageList pages={pages} />
+        )}
+      </section>
+    </>
+  );
+}
+
+function SavedPageList({ pages }: { pages: SavedPage[] }) {
   return (
     <ul className="flex flex-col gap-3">
       {pages.map((page) => (
@@ -50,6 +69,11 @@ async function SavedPageList() {
           <a href={page.url} target="_blank" rel="noopener noreferrer" className="break-all text-sm text-blue-700 underline dark:text-blue-400">
             {page.url}
           </a>
+          {(page.lat == null || page.lng == null) && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              位置が見つからず、地図には出ていません（地名を直して更新すると探し直します）
+            </p>
+          )}
           {page.tags.length > 0 && (
             <ul className="flex flex-wrap gap-2">
               {page.tags.map((tag) => (

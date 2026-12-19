@@ -5,11 +5,13 @@ export type SavedPage = {
   url: string;
   title: string;
   tags: string[];
+  lat: number | null;
+  lng: number | null;
   created_at: string;
   updated_at: string;
 };
 
-const COLUMNS = "id, url, title, tags, created_at, updated_at";
+const COLUMNS = "id, url, title, tags, lat, lng, created_at, updated_at";
 
 export async function listSavedPages(): Promise<SavedPage[]> {
   const { supabase } = await requireUser();

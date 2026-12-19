@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
+import { geocode } from "@/lib/geocode";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
 
 export type FormState = { error?: string; ok?: boolean };
@@ -21,9 +22,10 @@ export async function addSavedPage(_prev: FormState, formData: FormData): Promis
   if ("error" in fields) return { error: fields.error };
 
   const { supabase, user } = await requireUser();
+  const location = await geocode(fields.title);
   const { error } = await supabase
     .from("saved_pages")
-    .insert({ ...fields, user_id: user.id });
+    .insert({ ...fields, lat: location?.lat ?? null, lng: location?.lng ?? null, user_id: user.id });
   if (error) return { error: `保存できませんでした: ${error.message}` };
 
   revalidatePath("/");
@@ -39,9 +41,15 @@ export async function updateSavedPage(
   if ("error" in fields) return { error: fields.error };
 
   const { supabase } = await requireUser();
+  const location = await geocode(fields.title);
   const { error } = await supabase
     .from("saved_pages")
-    .update({ ...fields, updated_at: new Date().toISOString() })
+    .update({
+      ...fields,
+      lat: location?.lat ?? null,
+      lng: location?.lng ?? null,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", id);
   if (error) return { error: `更新できませんでした: ${error.message}` };
 

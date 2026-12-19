@@ -9,8 +9,10 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@googlemaps/markerclusterer": "^2.6.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "@vis.gl/react-google-maps": "^1.10.2",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
