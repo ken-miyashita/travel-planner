@@ -2,12 +2,14 @@
 
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import { AdvancedMarker, APIProvider, InfoWindow, Map, useMap } from "@vis.gl/react-google-maps";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+// 地図の 1 ピン = 1 つの場所（同じ地名で保存したページをまとめたもの）
 export type MapPage = {
-  id: string;
+  id: string; // 地名をそのまま使う
   title: string;
-  url: string;
+  count: number;
   tags: string[];
   lat: number;
   lng: number;
@@ -95,10 +97,11 @@ function ClusteredMarkers({ pages }: { pages: MapPage[] }) {
       {selected && markers[selected.id] && (
         <InfoWindow anchor={markers[selected.id]} onCloseClick={() => setSelectedId(null)} headerContent={<strong>{selected.title}</strong>}>
           <div className="flex max-w-60 flex-col gap-1 text-sm text-zinc-900">
+            <p>保存したページ: {selected.count} 件</p>
             {selected.tags.length > 0 && <p>{selected.tags.join("、")}</p>}
-            <a href={selected.url} target="_blank" rel="noopener noreferrer" className="break-all text-blue-700 underline">
-              元のページを開く
-            </a>
+            <Link href={`/places/${encodeURIComponent(selected.title)}`} className="text-blue-700 underline">
+              まとめと写真を見る
+            </Link>
           </div>
         </InfoWindow>
       )}

@@ -19,7 +19,7 @@ export default function Home() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">行きたい場所を保存</h2>
-        <SavedPageForm action={addSavedPage} submitLabel="保存" resetOnSuccess />
+        <SavedPageForm action={addSavedPage} submitLabel="保存" resetOnSuccess titleOptional />
       </section>
 
       <Suspense fallback={<p className="text-zinc-500">読み込み中…</p>}>
@@ -31,11 +31,19 @@ export default function Home() {
 
 async function SavedPagesSection() {
   const pages = await listSavedPages();
-  const mapPages: MapPage[] = pages.flatMap((p) =>
-    p.lat != null && p.lng != null
-      ? [{ id: p.id, title: p.title, url: p.url, tags: p.tags, lat: p.lat, lng: p.lng }]
-      : [],
-  );
+  // 同じ地名のページは 1 つのピンにまとめる
+  const places = new Map<string, MapPage>();
+  for (const p of pages) {
+    if (p.lat == null || p.lng == null) continue;
+    const place = places.get(p.title);
+    if (place) {
+      place.count += 1;
+      place.tags = [...new Set([...place.tags, ...p.tags])];
+    } else {
+      places.set(p.title, { id: p.title, title: p.title, count: 1, tags: p.tags, lat: p.lat, lng: p.lng });
+    }
+  }
+  const mapPages = [...places.values()];
 
   return (
     <>
@@ -61,13 +69,15 @@ function SavedPageList({ pages }: { pages: SavedPage[] }) {
       {pages.map((page) => (
         <li key={page.id} className="flex flex-col gap-1 rounded-md border border-zinc-200 p-4 dark:border-zinc-800">
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-lg font-medium">{page.title}</span>
+            <Link href={`/places/${encodeURIComponent(page.title)}`} className="text-lg font-medium underline-offset-4 hover:underline">
+              {page.title}
+            </Link>
             <Link href={`/pages/${page.id}/edit`} className="text-sm underline">
               編集
             </Link>
           </div>
           <a href={page.url} target="_blank" rel="noopener noreferrer" className="break-all text-sm text-blue-700 underline dark:text-blue-400">
-            {page.url}
+            {page.page_title ?? page.url}
           </a>
           {(page.lat == null || page.lng == null) && (
             <p className="text-xs text-amber-700 dark:text-amber-400">

@@ -4,7 +4,7 @@
 
 ## プロジェクトの状況
 
-`docs/dev-plan.md` の段階 3（地図表示）まで実装済み。テストの仕組みはまだない。
+`docs/dev-plan.md` の段階 4（Claude API との連携）まで実装済み。テストの仕組みはまだない。
 
 ## コマンド
 
@@ -21,6 +21,9 @@
 - 地図は `src/app/saved-pages-map.tsx`（Client Component）。`@vis.gl/react-google-maps` でピンを立て、`@googlemaps/markerclusterer` で近くのピンをまとめる
 - 緯度経度は、保存・更新のときにサーバー側で地名（title）から求める（`src/lib/geocode.ts`、Geocoding API）。見つからなければ null のまま保存し、地図には出さない
 - Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API）
+- 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名やタグが空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）
+- 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
+- 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
 - 環境変数は `.env.example` を `.env.local` にコピーして値を入れる。Vercel では同じ名前の環境変数をプロジェクト設定に入れる
 
 ## Next.js について

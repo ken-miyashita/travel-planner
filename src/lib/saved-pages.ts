@@ -7,11 +7,13 @@ export type SavedPage = {
   tags: string[];
   lat: number | null;
   lng: number | null;
+  page_title: string | null;
+  image_urls: string[];
   created_at: string;
   updated_at: string;
 };
 
-const COLUMNS = "id, url, title, tags, lat, lng, created_at, updated_at";
+const COLUMNS = "id, url, title, tags, lat, lng, page_title, image_urls, created_at, updated_at";
 
 export async function listSavedPages(): Promise<SavedPage[]> {
   const { supabase } = await requireUser();
@@ -30,6 +32,18 @@ export async function getSavedPage(id: string): Promise<SavedPage | null> {
     .select(COLUMNS)
     .eq("id", id)
     .maybeSingle();
+  if (error) throw new Error(`読めませんでした: ${error.message}`);
+  return data;
+}
+
+// 同じ地名（title）で保存したページを、本文付きで取り出す（要約用）
+export async function listPagesForPlace(place: string): Promise<(SavedPage & { page_text: string | null })[]> {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("saved_pages")
+    .select(`${COLUMNS}, page_text`)
+    .eq("title", place)
+    .order("created_at", { ascending: true });
   if (error) throw new Error(`読めませんでした: ${error.message}`);
   return data;
 }
