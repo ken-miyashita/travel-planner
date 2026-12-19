@@ -18,6 +18,12 @@
 
 @docs/tech-stack.md
 
+## 実装計画
+
+実装は `docs/dev-plan.md` の段階に沿って進めます。計画を変えたら `docs/dev-plan.md` を更新してください。
+
+@docs/dev-plan.md
+
 ## リポジトリ
 
 - GitHub: `ken-miyashita/travel-planner`（非公開）、デフォルトブランチは `main`
