@@ -52,7 +52,12 @@ async function SavedPagesSection() {
         <SavedPagesMap pages={mapPages} />
       </section>
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">保存した場所</h2>
+        <h2 className="text-lg font-semibold">
+          保存した場所
+          {pages.length > 0 && (
+            <span className="ml-1 text-base font-normal text-zinc-500">（{pages.length} 件）</span>
+          )}
+        </h2>
         {pages.length === 0 ? (
           <p className="text-zinc-500">まだ保存した場所はありません。</p>
         ) : (
