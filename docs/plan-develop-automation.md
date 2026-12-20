@@ -65,7 +65,7 @@ MVP（`docs/plan-develop-mvp.md`）が動いたので、次は直したい点を
 - 主に確かめるのは、それらを組み合わせる処理。保存処理（`src/lib/save-page.ts`）、場所の要約を作り直すかどうかの判断（`src/lib/place-summary.ts`）、Chrome 拡張用の API（`src/app/api/pages/route.ts`）のトークン確認など
 - 本物の地図や AI の動き、画面の見た目は、モックでは確かめられない。これまでどおりプレビュー版で自分で確かめる
 - Claude Code が Issue を直すときは、直した内容に合わせてテストも足し、テストが通ることを確かめてからプルリクエストにする
-- テストの道具（Vitest など）は、テストの仕組みを入れる段階で決め、`docs/tech-stack.md` に書き足す
+- テストの道具は Vitest にした（`docs/tech-stack.md`）
 
 ## 進め方
 
