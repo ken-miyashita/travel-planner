@@ -6,7 +6,7 @@
 2. 人が `claude` ラベルを付けると、GitHub Actions（`.github/workflows/claude.yml`）が起動する
 3. GitHub Actions の中で Claude Code が動き、Issue を直してブランチに push し、プルリクエストを作る
 4. Vercel がプレビュー版を作るので、人が実際に触って確かめる
-5. 問題なければ、人がマージする
+5. 問題なければ、人がプルリクエストを「Approve」してからマージする（`main` のルールセットで承認が 1 つ必須。Claude のアプリは自分では承認できないので、人の承認なしにはマージされない）
 
 ## 動く条件
 
