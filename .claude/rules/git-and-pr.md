@@ -13,6 +13,16 @@
 - 強制 push はしない
 - マージしたブランチは、GitHub が自動で消す
 
+## 外部の人への守り
+
+公開リポジトリなので、誰でもコードを読み、フォークしてプルリクエストを出せる。読まれるのはよいが、外部の人のプルリクエストで CI やプレビューを動かさず、`main` も変えさせない。
+
+- 書き込み権限があるのは本人だけ。外部の人は push もマージもできない
+- CI（`.github/workflows/ci.yml`）は、フォークからのプルリクエストでは動かさない（ジョブの `if` で止める）。あわせて、GitHub の Settings → Actions → General で「Require approval for all external contributors」にしている（二重の守り）
+- Vercel は、プロジェクトの Settings → Security の「Git Fork Protection」をオンにしていて、フォークからのデプロイには承認がいる
+- Claude Code の自動修正（`.github/workflows/claude.yml`）は、本人が `claude` ラベルを付けたときだけ動く。外部の人が書いた Issue には、ラベルを付ける前に中身を読む
+- 外部の人のプルリクエストは、承認もマージもせずに閉じてよい
+
 ## 秘密情報
 
 - API キーなどの秘密情報は、絶対にコミットしない（`.env*` は `.gitignore` で除外している）
