@@ -99,7 +99,9 @@ MVP（`docs/plan-develop-mvp.md`）が動いたので、次は直したい点を
    - 結果: Claude の GitHub アプリを travel-planner だけに入れ、シークレット `CLAUDE_CODE_OAUTH_TOKEN` と `claude` ラベルを作った。ワークフロー `.github/workflows/claude.yml` を置いた（プルリクエスト #5）。Claude に許すのはテスト・lint・ビルドとプルリクエストの作成で、マージ・`gh api`・強制 push は禁じた
    - ワークフロー（`.github/workflows/` の YAML）を置き、ラベル付きの Issue で起動するようにする
    - Claude Code の認証トークンを GitHub のシークレットに入れる（アプリのキーは入れない）
-7. **試運転**
+7. **試運転**（完了: 2026-12-20）
+   - 結果: Issue #6「トップページの『保存した場所』の見出しに件数を付ける」に `claude` ラベルを付けると、約 1 分半で Claude がブランチを push し、プルリクエスト #7 を作った。Claude が中で lint・テスト・ビルドを通し、プルリクエストの CI も通った。禁止にかかった操作は 0 件。プレビュー版で表示を確かめてマージし、Issue #6 は自動で閉じた
+   - 気づいたこと: プレビュー版の URL はプルリクエストの本文ではなく、Vercel のボットのコメント（Visit Preview）にある。Claude が本文にその場所を書くように、ワークフローの指示に足した。Issue の Claude のコメントには、アクションの標準の「Create PR」リンクも残るが、押さなくてよい
    - 小さな Issue を 1 件作ってラベルを付け、プルリクエストとプレビュー版ができるところまで確かめる
 
 ## 確かめること・注意点
