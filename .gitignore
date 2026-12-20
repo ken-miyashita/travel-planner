@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Chrome 拡張のビルド結果（npm run build:extension で作る）
+/extension/dist/

@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { extractPlaces, isAiConfigured } from "@/lib/ai";
 import { fetchPage, type PageContent } from "@/lib/fetch-page";
 import { geocode } from "@/lib/geocode";
+import { contentColumns, savePage } from "@/lib/save-page";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
 
 export type FormState = { error?: string; ok?: boolean };
@@ -18,59 +18,14 @@ function readFields(formData: FormData) {
   return { title, url, tags } as const;
 }
 
-function contentColumns(content: PageContent | null) {
-  return content
-    ? { page_title: content.pageTitle, page_text: content.text, image_urls: content.imageUrls }
-    : {};
-}
-
-// 保存: ページを取ってきて、地名（タイトル）やタグが空なら AI に決めてもらう。
+// 保存: 中身は src/lib/save-page.ts（Chrome 拡張からの保存と共通）
 export async function addSavedPage(_prev: FormState, formData: FormData): Promise<FormState> {
   const fields = readFields(formData);
   if ("error" in fields) return { error: fields.error };
   const { supabase, user } = await requireUser();
 
-  let content: PageContent | null = null;
-  let fetchError: string | null = null;
-  try {
-    content = await fetchPage(fields.url);
-  } catch (e) {
-    fetchError = e instanceof Error ? e.message : String(e);
-  }
-
-  let { title, tags } = fields;
-  if ((!title || tags.length === 0) && content && isAiConfigured()) {
-    try {
-      const extracted = await extractPlaces({ url: fields.url, ...content });
-      if (extracted) {
-        title ||= extracted.main_place;
-        if (tags.length === 0) tags = extracted.places;
-      }
-    } catch (e) {
-      console.error("地名の抽出に失敗", e);
-    }
-  }
-
-  if (!title) {
-    const reason = fetchError
-      ? `ページを読めませんでした（${fetchError}）`
-      : !isAiConfigured()
-        ? "AI が未設定です（ANTHROPIC_API_KEY）"
-        : "ページから地名を見つけられませんでした";
-    return { error: `${reason}。地名（タイトル）を入れてください` };
-  }
-
-  const location = await geocode(title);
-  const { error } = await supabase.from("saved_pages").insert({
-    url: fields.url,
-    title,
-    tags,
-    lat: location?.lat ?? null,
-    lng: location?.lng ?? null,
-    ...contentColumns(content),
-    user_id: user.id,
-  });
-  if (error) return { error: `保存できませんでした: ${error.message}` };
+  const result = await savePage(supabase, user.id, fields);
+  if (!result.ok) return { error: result.error };
 
   revalidatePath("/");
   return { ok: true };

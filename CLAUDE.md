@@ -4,13 +4,14 @@
 
 ## プロジェクトの状況
 
-`docs/dev-plan.md` の段階 4（Claude API との連携）まで実装済み。テストの仕組みはまだない。
+`docs/dev-plan.md` の段階 5（Chrome 拡張）まで実装済み。テストの仕組みはまだない。
 
 ## コマンド
 
 - `npm run dev`: 開発サーバー（http://localhost:3000）
 - `npm run build`: 本番ビルド（型チェックも含む）
 - `npm run lint`: ESLint
+- `npm run build:extension`: Chrome 拡張を `extension/dist/` にビルド（`tsc -p extension`）。Chrome の拡張機能ページで「パッケージ化されていない拡張機能を読み込む」から `extension/` フォルダを選ぶ
 
 ## 構成
 
@@ -24,6 +25,8 @@
 - 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名やタグが空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）
 - 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
 - 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
+- 保存処理の本体は `src/lib/save-page.ts`。画面のフォーム（`src/app/actions.ts`）と Chrome 拡張用の API（`src/app/api/pages/route.ts`）の両方から使う
+- Chrome 拡張（`extension/`、Manifest V3、TypeScript を tsc でそのまま出力）は Supabase に直接ログインし、アクセストークンを `Authorization: Bearer` で `/api/pages` に送る。API はそのトークンの本人として Supabase に書くので、行レベルセキュリティがそのまま効く。`/api/*` は `proxy.ts` のログイン転送の対象外で、各 Route Handler がトークンを確かめる
 - 環境変数は `.env.example` を `.env.local` にコピーして値を入れる。Vercel では同じ名前の環境変数をプロジェクト設定に入れる
 
 ## Next.js について

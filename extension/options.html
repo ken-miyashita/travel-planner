@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>旅行プランナー 拡張機能の設定</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 28rem; margin: 3rem auto; padding: 0 1rem; color: #18181b; }
+      label { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; font-size: 0.875rem; }
+      input { padding: 0.5rem; border: 1px solid #d4d4d8; border-radius: 0.375rem; font-size: 1rem; }
+      button { padding: 0.5rem 1rem; border: 0; border-radius: 0.375rem; background: #18181b; color: #fff; font-size: 1rem; cursor: pointer; }
+      .hint { color: #71717a; font-size: 0.8rem; }
+      #message { margin-top: 1rem; }
+      .error { color: #b91c1c; }
+    </style>
+  </head>
+  <body>
+    <h1>旅行プランナー</h1>
+    <section id="logged-in" hidden>
+      <p><span id="who"></span> でログインしています。</p>
+      <p>アプリ: <span id="app"></span></p>
+      <p class="hint">保存したいページを開いて、ツールバーの拡張機能ボタンを押すと保存されます。</p>
+      <button id="logout">ログアウト</button>
+    </section>
+    <form id="login-form" hidden>
+      <label>
+        アプリの URL
+        <input name="appUrl" type="url" required placeholder="https://xxxx.vercel.app" />
+        <span class="hint">開発中なら http://localhost:3000</span>
+      </label>
+      <label>メールアドレス<input name="email" type="email" required autocomplete="email" /></label>
+      <label>パスワード<input name="password" type="password" required autocomplete="current-password" /></label>
+      <button type="submit">ログイン</button>
+    </form>
+    <p id="message"></p>
+    <script type="module" src="dist/options.js"></script>
+  </body>
+</html>

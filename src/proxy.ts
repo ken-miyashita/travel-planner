@@ -3,8 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 // リクエストのたびに Supabase のログイン状態（cookie）を更新し、
-// ログインしていなければ /login に送る。本当の権限チェックはページとサーバー関数、データベース側で行う。
+// ログインしていなければ /login に送る（/api を除く）。本当の権限チェックはページとサーバー関数、データベース側で行う。
 export async function proxy(request: NextRequest) {
+  // /api は Chrome 拡張がトークン付きで呼ぶ。ログインの確認は各 Route Handler で行う
+  if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.next();
+
   const env = getSupabaseEnv();
   if (!env) return NextResponse.next();
 
