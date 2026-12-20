@@ -22,7 +22,7 @@
 | `ANTHROPIC_API_KEY` | 地名の抽出と要約に使う Claude API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
 | `GOOGLE_MAPS_SERVER_API_KEY` | Geocoding API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 地図表示のキー。ブラウザに渡るので、リファラー制限で守る | 本番と共通のキー | 本番と共通のキー | いらない |
-| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | 地図の Map ID。秘密ではない。未設定なら Google の試用 ID（`DEMO_MAP_ID`）を使う | 設定しない | 設定しない | いらない |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | 地図の Map ID。秘密ではない。Google Maps Platform の「地図の管理」で、地図表示のキーと同じプロジェクトに作った ID（JavaScript・ベクター）。未設定なら Google の試用 ID（`DEMO_MAP_ID`）を使う（手元で空のままでも地図は出る） | 本番と共通の Map ID | 本番と共通の Map ID | いらない |
 
 環境変数を足したり変えたりしたら、この表と `.env.example` も直す。Vercel・GitHub に値を入れるのは人がする。
 
