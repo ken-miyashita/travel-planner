@@ -4,7 +4,7 @@
 
 ## プロジェクトの状況
 
-MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。今は開発の自動化（`docs/plan-develop-automation.md`）に取り組んでいる。
+MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。開発の自動化（`docs/plan-develop-automation.md` の段階 1〜7）も完了した。これからは、直したい点を GitHub Issues に書き、`claude` ラベルを付けたものを GitHub Actions の中の Claude Code が直してプルリクエストにする。後回しにした見直しは Issue #9〜#14 にある。
 
 ## コマンド
 
