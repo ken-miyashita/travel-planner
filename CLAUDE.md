@@ -4,7 +4,7 @@
 
 ## プロジェクトの状況
 
-`docs/dev-plan.md` の段階 5（Chrome 拡張）まで実装済み。テストの仕組みはまだない。
+MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。今は開発の自動化（`docs/plan-develop-automation.md`）に取り組んでいる。テストの仕組みはまだない。
 
 ## コマンド
 
@@ -45,12 +45,20 @@
 
 @docs/tech-stack.md
 
-## 実装計画
+## 実装計画（現在）
 
-実装は `docs/dev-plan.md` の段階に沿って進めます。計画を変えたら `docs/dev-plan.md` を更新してください。
+今の作業は `docs/plan-develop-automation.md` の計画に沿って進めます。計画を変えたら `docs/plan-develop-automation.md` を更新してください。
 
-@docs/dev-plan.md
+@docs/plan-develop-automation.md
 
 ## リポジトリ
 
-- GitHub: `ken-miyashita/travel-planner`（非公開）、デフォルトブランチは `main`
+- GitHub: `ken-miyashita/travel-planner`（公開）、デフォルトブランチは `main`
+- `main` はブランチ保護で守っていて、プルリクエスト経由でしか変えられない（管理者にも適用）。作業はブランチを切ってプルリクエストにし、マージは本人が GitHub の画面でする
+- 公開リポジトリなので、API キーなどの秘密情報は絶対にコミットしない
+
+## アーカイブ
+
+完了した計画です。経緯を知りたいときだけ読んでください（自動では読み込みません）。
+
+- `docs/plan-develop-mvp.md`: MVP の実装計画（段階 1〜5、完了）
