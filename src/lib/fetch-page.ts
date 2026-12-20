@@ -54,11 +54,22 @@ async function assertPublicHost(url: string) {
   }
 }
 
-function isPrivateAddress(ip: string): boolean {
+export function isPrivateAddress(ip: string): boolean {
   if (ip.includes(":")) {
-    const v = ip.toLowerCase();
-    if (v.startsWith("::ffff:")) return isPrivateAddress(v.slice(7));
-    return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
+    // URL は [::ffff:127.0.0.1] を [::ffff:7f00:1] に書き換えるので、文字列の形ではなく中身の数で確かめる
+    const w = parseIPv6(ip);
+    if (!w) return true; // 読めないアドレスには接続しない
+    const embeddedV4 = () => `${w[6] >> 8}.${w[6] & 0xff}.${w[7] >> 8}.${w[7] & 0xff}`;
+    if (w.slice(0, 5).every((x) => x === 0)) {
+      if (w[5] === 0xffff) return isPrivateAddress(embeddedV4()); // ::ffff:a.b.c.d（IPv4 射影アドレス）
+      if (w[5] === 0) return w[6] === 0 || isPrivateAddress(embeddedV4()); // ::、::1、::a.b.c.d（古い IPv4 互換アドレス）
+    }
+    if (w[0] === 0x64 && w[1] === 0xff9b && w.slice(2, 6).every((x) => x === 0)) return isPrivateAddress(embeddedV4()); // NAT64
+    return (
+      (w[0] & 0xfe00) === 0xfc00 || // fc00::/7 ユニークローカル
+      (w[0] & 0xffc0) === 0xfe80 || // fe80::/10 リンクローカル
+      (w[0] & 0xff00) === 0xff00 // ff00::/8 マルチキャスト
+    );
   }
   const [a, b] = ip.split(".").map(Number);
   return (
@@ -68,6 +79,28 @@ function isPrivateAddress(ip: string): boolean {
     (a === 192 && b === 168) ||
     (a === 100 && b >= 64 && b <= 127)
   );
+}
+
+// IPv6 のアドレスを 16 ビットずつ 8 つの数にする。末尾が a.b.c.d の形でも読む。読めなければ null。
+function parseIPv6(ip: string): number[] | null {
+  let s = ip.toLowerCase().split("%")[0]; // ゾーン ID（fe80::1%en0 の %en0）は外す
+  const lastColon = s.lastIndexOf(":");
+  const tail = s.slice(lastColon + 1);
+  if (tail.includes(".")) {
+    const p = tail.split(".").map(Number);
+    if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    s = `${s.slice(0, lastColon + 1)}${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const words = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...rest].map((x) =>
+    /^[0-9a-f]{1,4}$/.test(x) ? parseInt(x, 16) : NaN,
+  );
+  return words.some(Number.isNaN) ? null : words;
 }
 
 function extract(html: string, baseUrl: string): PageContent {
