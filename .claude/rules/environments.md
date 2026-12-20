@@ -1,0 +1,38 @@
+# 環境と秘密情報の決まり
+
+## 3 つの環境
+
+アプリが動く場所を 3 つに分け、それぞれに別の値を渡す。
+
+| 環境 | 何をするか | 値の置き場所 | データベース |
+|---|---|---|---|
+| 本番 | ふだん使うアプリ（Vercel の Production） | Vercel の環境変数（Production） | 本番用 Supabase |
+| プレビュー | プルリクエストごとに Vercel が作る版。本物の地図や AI を動かして、人が確かめる | Vercel の環境変数（Preview） | テスト用 Supabase |
+| 自動テスト（GitHub Actions） | Claude Code が Issue を直す。プルリクエストごとに lint・テスト・ビルドを動かす | GitHub のシークレット | 使わない（モック） |
+
+手元で動かすときは、`.env.example` を `.env.local` にコピーして値を入れる。
+
+## 値ごとの置き場所
+
+| 値 | 中身 | 本番 | プレビュー | 自動テスト |
+|---|---|---|---|---|
+| Claude Code の認証トークン | `claude setup-token` で作るサブスクリプションのトークン | ー | ー | GitHub のシークレット `CLAUDE_CODE_OAUTH_TOKEN` |
+| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の接続先。ブラウザにも渡る値で、秘密ではない | 本番用 Supabase | テスト用 Supabase | いらない |
+| ログインするユーザー | Supabase Auth のメールとパスワード | 本人のアカウント | テスト用のアカウント | いらない |
+| `ANTHROPIC_API_KEY` | 地名の抽出と要約に使う Claude API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
+| `GOOGLE_MAPS_SERVER_API_KEY` | Geocoding API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 地図表示のキー。ブラウザに渡るので、リファラー制限で守る | 本番と共通のキー | 本番と共通のキー | いらない |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | 地図の Map ID。秘密ではない。未設定なら Google の試用 ID（`DEMO_MAP_ID`）を使う | 設定しない | 設定しない | いらない |
+
+環境変数を足したり変えたりしたら、この表と `.env.example` も直す。Vercel・GitHub に値を入れるのは人がする。
+
+## 決まり
+
+- **自動テストにはアプリのキーを渡さない。** テストは外部のサービスをモックにするので、キーはいらない。Claude Code が自由にコードを動かせる場所に、キーを置かないで済む。GitHub のシークレットに入れるのは、Claude Code の認証トークンだけ
+- **プレビューは本番と別のデータベースを使う。** プレビューでは、まだマージしていないコードが動く。本番のデータには触れさせない
+- **API のキー（Claude API と Google Maps）は、本番とプレビューで共通にする。** 運用を簡単にするため。その代わり、使いすぎで止まるように上限を決める
+  - Claude API: Anthropic のコンソールで、月の使用額の上限を決めている（月 5 ドル）
+  - Google Maps: サーバー用のキーは Geocoding API だけ、ブラウザ用のキーは Maps JavaScript API だけに制限している。ブラウザ用は `http://localhost:3000/*` と `https://*.vercel.app/*` を許可。Google Cloud の予算アラートは 10 ドルに対して 50%・90%・100% でメール。1 日の上限（割り当て）はまだ入れていない（Issue #10）
+- **秘密の値は、コード・ログ・プルリクエスト・Issue に出さない。** 人に値を見せてもらう必要もない。値が入っているかは、名前だけで確かめる
+- `NEXT_PUBLIC_` で始まる値は、ブラウザに渡るので秘密にはできない。Supabase は行レベルセキュリティで、地図表示のキーはリファラー制限で守る
+- プレビュー版には Vercel の認証（Vercel Authentication）がかかっていて、Vercel にログインしている人しか開けない

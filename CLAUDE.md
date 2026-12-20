@@ -6,6 +6,15 @@
 
 MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。開発の自動化（`docs/plan-develop-automation.md` の段階 1〜7）も完了した。これからは、直したい点を GitHub Issues に書き、`claude` ラベルを付けたものを GitHub Actions の中の Claude Code が直してプルリクエストにする。後回しにした見直しは Issue #9〜#14 にある。
 
+## 決まり
+
+作業の決まりは `.claude/rules/` にあり、毎回自動で読み込まれる。決まりが変わったら、そのファイルを直す。
+
+- `git-and-pr.md`: ブランチ・プルリクエスト・マージ・秘密情報のコミット、手元での進め方
+- `testing.md`: テストの書き方と確かめ方。今あるテストは勝手に変えない
+- `automation.md`: Issue に `claude` ラベルが付いたときに、GitHub Actions の中で動く Claude Code の決まり
+- `environments.md`: 本番・プレビュー・自動テストの環境と、秘密情報の置き場所
+
 ## コマンド
 
 - `npm run dev`: 開発サーバー（http://localhost:3000）
@@ -16,9 +25,6 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 
 ## 構成
 
-- テストは Vitest。テストのファイルは対象のすぐ隣に `*.test.ts` で置く（例: `src/lib/save-page.test.ts`）。外部のサービス（Claude API・Google Maps・Supabase・元ページの取得）は `vi.mock` などでモックにし、API キーなしで動くようにする。コードを変えたら、それに合わせてテストも足すか直す
-- プルリクエストと `main` への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が lint・テスト・ビルド・拡張のビルドを動かす。アプリの API キーは渡していない
-- Issue に `claude` ラベルが付くと、GitHub Actions（`.github/workflows/claude.yml`）の中で Claude Code が動き、Issue を直してプルリクエストを作る。そこでもこのファイルが読まれる。直したら lint・テスト・ビルドを通してからプルリクエストにし、マージはしない
 - Next.js 16（App Router、`src/app/`）。`next.config.ts` で Cache Components を有効にしているので、リクエストごとのデータ（`cookies()`、`connection()`、キャッシュしない fetch など）を読むコンポーネントは `<Suspense>` で囲む
 - Supabase クライアントは `src/lib/supabase/`。サーバー側は `server.ts`、ブラウザ側は `client.ts`、環境変数の読み取りは `env.ts`
 - ログインは Supabase Auth のメールとパスワード。`src/proxy.ts` が cookie のセッションを更新し、未ログインなら `/login` に送る。データを読み書きする前には必ず `src/lib/auth.ts` の `requireUser()` を呼ぶ
@@ -49,20 +55,9 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 
 @docs/tech-stack.md
 
-## 実装計画（現在）
-
-今の作業は `docs/plan-develop-automation.md` の計画に沿って進めます。計画を変えたら `docs/plan-develop-automation.md` を更新してください。
-
-@docs/plan-develop-automation.md
-
-## リポジトリ
-
-- GitHub: `ken-miyashita/travel-planner`（公開）、デフォルトブランチは `main`
-- `main` はブランチ保護で守っていて、プルリクエスト経由でしか変えられない（管理者にも適用）。作業はブランチを切ってプルリクエストにし、マージは本人が GitHub の画面でする
-- 公開リポジトリなので、API キーなどの秘密情報は絶対にコミットしない
-
 ## アーカイブ
 
 完了した計画です。経緯を知りたいときだけ読んでください（自動では読み込みません）。
 
 - `docs/plan-develop-mvp.md`: MVP の実装計画（段階 1〜5、完了）
+- `docs/plan-develop-automation.md`: 開発自動化の計画（段階 1〜7、完了）。今も使う決まりは `.claude/rules/` に移した
