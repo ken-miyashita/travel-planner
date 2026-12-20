@@ -18,6 +18,10 @@ MVP（`docs/plan-develop-mvp.md`）が動いたので、次は直したい点を
 - Claude Code の公式の GitHub 連携（GitHub Actions）を使う
 - 認証はサブスクリプションを使う。`claude setup-token` で作ったトークンを GitHub のシークレットに入れる（API キーは使わない）
 - サブスクリプションの利用枠は手元の Claude Code と共通なので、使いすぎると手元でも制限にかかる
+- 使うのは公式のアクション `anthropics/claude-code-action@v1`。ワークフローは `.github/workflows/claude.yml`
+- トークンの期限は 1 年。切れたら `claude setup-token` で作り直し、シークレット `CLAUDE_CODE_OAUTH_TOKEN` を入れ替える
+- アクションの標準では、Claude はブランチに push して、プルリクエストを作るリンクを Issue に貼るところで止まる。ここでは、Claude がプルリクエストまで作るようにした（`gh pr create` だけを許す）。マージは標準と同じく人がする
+- Claude の GitHub アプリは、権限を一部だけ選んで入れることができない。リポジトリは、このリポジトリだけに絞って入れる
 
 ### 安全のための決まり
 - Claude Code は `main` に直接書き込まない。必ずプルリクエストにし、マージは自分がする
