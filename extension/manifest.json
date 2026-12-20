@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "旅行プランナー: このページを保存",
+  "version": "0.1.0",
+  "description": "今見ているページを、旅行プランナーにワンクリックで保存します。",
+  "action": { "default_title": "旅行プランナーに保存" },
+  "background": { "service_worker": "dist/background.js", "type": "module" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["activeTab", "storage"],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "https://*.vercel.app/*",
+    "https://*.supabase.co/*"
+  ]
+}

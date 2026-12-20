@@ -1,0 +1,34 @@
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+import { savePage } from "@/lib/save-page";
+import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
+
+// Chrome 拡張からの保存。拡張は Supabase に直接ログインし、そのアクセストークンを
+// Authorization: Bearer で送ってくる。トークンの本人として Supabase に書き込むので、
+// 行レベルセキュリティがそのまま効く。
+export async function POST(request: Request) {
+  const env = getSupabaseEnv();
+  if (!env) return Response.json({ error: "サーバーの Supabase 設定がありません" }, { status: 500 });
+
+  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) return Response.json({ error: "ログインしていません" }, { status: 401 });
+
+  const supabase = createClient(env.url, env.publishableKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data.user) return Response.json({ error: "ログインの期限が切れています" }, { status: 401 });
+
+  const body = (await request.json().catch(() => null)) as { url?: unknown; title?: unknown; tags?: unknown } | null;
+  const url = parseHttpUrl(typeof body?.url === "string" ? body.url : "");
+  if (!url) return Response.json({ error: "http / https のページだけ保存できます" }, { status: 400 });
+
+  const result = await savePage(supabase, data.user.id, {
+    url,
+    title: typeof body?.title === "string" ? body.title.trim() : "",
+    tags: typeof body?.tags === "string" ? parseTags(body.tags) : [],
+  });
+  if (!result.ok) return Response.json({ error: result.error }, { status: 422 });
+  return Response.json({ title: result.title, tags: result.tags }, { status: 201 });
+}
