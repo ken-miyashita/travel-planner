@@ -4,17 +4,20 @@
 
 ## プロジェクトの状況
 
-MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。今は開発の自動化（`docs/plan-develop-automation.md`）に取り組んでいる。テストの仕組みはまだない。
+MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に入っている。今は開発の自動化（`docs/plan-develop-automation.md`）に取り組んでいる。
 
 ## コマンド
 
 - `npm run dev`: 開発サーバー（http://localhost:3000）
 - `npm run build`: 本番ビルド（型チェックも含む）
 - `npm run lint`: ESLint
+- `npm test`: テスト（Vitest）。`npm run test:watch` で変更のたびに動かす
 - `npm run build:extension`: Chrome 拡張を `extension/dist/` にビルド（`tsc -p extension`）。Chrome の拡張機能ページで「パッケージ化されていない拡張機能を読み込む」から `extension/` フォルダを選ぶ
 
 ## 構成
 
+- テストは Vitest。テストのファイルは対象のすぐ隣に `*.test.ts` で置く（例: `src/lib/save-page.test.ts`）。外部のサービス（Claude API・Google Maps・Supabase・元ページの取得）は `vi.mock` などでモックにし、API キーなしで動くようにする。コードを変えたら、それに合わせてテストも足すか直す
+- プルリクエストと `main` への push のたびに、GitHub Actions（`.github/workflows/ci.yml`）が lint・テスト・ビルド・拡張のビルドを動かす。アプリの API キーは渡していない
 - Next.js 16（App Router、`src/app/`）。`next.config.ts` で Cache Components を有効にしているので、リクエストごとのデータ（`cookies()`、`connection()`、キャッシュしない fetch など）を読むコンポーネントは `<Suspense>` で囲む
 - Supabase クライアントは `src/lib/supabase/`。サーバー側は `server.ts`、ブラウザ側は `client.ts`、環境変数の読み取りは `env.ts`
 - ログインは Supabase Auth のメールとパスワード。`src/proxy.ts` が cookie のセッションを更新し、未ログインなら `/login` に送る。データを読み書きする前には必ず `src/lib/auth.ts` の `requireUser()` を呼ぶ

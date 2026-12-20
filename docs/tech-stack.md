@@ -11,11 +11,14 @@
 | ワンクリック保存 | Chrome 拡張機能（TypeScript） |
 | 地名の抽出・要約 | Claude API |
 | 公開先（ホスティング） | Vercel |
+| テスト | Vitest |
+| 自動チェック（CI） | GitHub Actions |
 
 ## 選んだ理由
 - 普段 TypeScript と React を使っているため、サーバー側も含めて Next.js にそろえる
 - Google Maps なら、地図表示と地名からの位置の割り出しを同じサービスでまかなえる
 - Vercel は Next.js と相性がよく、公開の手間が少ない
+- Vitest は Next.js の手引きでも案内されていて、TypeScript と `@/` のパスをそのまま扱える
 
 ## サーバー構成
 - 自分で管理するサーバーは持たない
