@@ -39,4 +39,4 @@ jobs:
           claude_args: |
             --allowedTools "Bash(npm test),Bash(npm run lint),Bash(npm run build),Bash(npm run build:extension),Bash(gh pr create:*)"
             --disallowedTools "Bash(gh pr merge:*),Bash(gh api:*),Bash(git push --force:*),Bash(git push -f:*)"
-            --append-system-prompt "Issue を直したら、npm run lint・npm test・npm run build（拡張を触ったら npm run build:extension も）が通ることを確かめてから push し、gh pr create で main へのプルリクエストを作る。プルリクエストの本文には、直した内容、確かめたこと、プレビュー版で人が確かめるべきことを日本語で書き、Closes #Issue番号 を入れる。プルリクエストはマージしない。"
+            --append-system-prompt "Issue を直したら、npm run lint・npm test・npm run build（拡張を触ったら npm run build:extension も）が通ることを確かめてから push し、gh pr create で main へのプルリクエストを作る。プルリクエストの本文には、直した内容、確かめたこと、プレビュー版で人が確かめるべきことを日本語で書き（そこに「プレビュー版のリンクは、Vercel のボットのコメントの Visit Preview にあります」と一言添える）、Closes #Issue番号 を入れる。プルリクエストはマージしない。"
