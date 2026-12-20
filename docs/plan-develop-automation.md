@@ -95,7 +95,8 @@ MVP（`docs/plan-develop-mvp.md`）が動いたので、次は直したい点を
    - テストの道具を選んで入れ、`npm test` で動くようにする
    - 「テスト」の節に挙げた処理について、外部のサービスをモックにしたテストを書く
    - プルリクエストごとに、ビルド・lint・テストを GitHub Actions で自動で動かすワークフローを置く
-6. **Claude Code の GitHub 連携を入れる**
+6. **Claude Code の GitHub 連携を入れる**（完了: 2026-12-20）
+   - 結果: Claude の GitHub アプリを travel-planner だけに入れ、シークレット `CLAUDE_CODE_OAUTH_TOKEN` と `claude` ラベルを作った。ワークフロー `.github/workflows/claude.yml` を置いた（プルリクエスト #5）。Claude に許すのはテスト・lint・ビルドとプルリクエストの作成で、マージ・`gh api`・強制 push は禁じた
    - ワークフロー（`.github/workflows/` の YAML）を置き、ラベル付きの Issue で起動するようにする
    - Claude Code の認証トークンを GitHub のシークレットに入れる（アプリのキーは入れない）
 7. **試運転**
