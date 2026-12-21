@@ -20,7 +20,7 @@ beforeEach(() => {
 
 describe("DEFAULT_APP_URL", () => {
   it("本番の URL（末尾のスラッシュなし）", () => {
-    expect(DEFAULT_APP_URL).toBe("https://travel-planner-git-main-ken-system-design.vercel.app");
+    expect(DEFAULT_APP_URL).toBe("https://travel-planner-gray-five.vercel.app");
   });
 });
 
