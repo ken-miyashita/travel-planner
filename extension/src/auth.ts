@@ -1,6 +1,9 @@
 // 拡張機能のログイン状態。Supabase に直接ログインし、トークンを chrome.storage に保存する。
 // パスワードは保存しない。
 
+// 設定がないときに入れるアプリの URL（本番）
+export const DEFAULT_APP_URL = "https://travel-planner-git-main-ken-system-design.vercel.app";
+
 type Settings = { appUrl: string; supabaseUrl: string; supabaseKey: string };
 type Session = { accessToken: string; refreshToken: string; expiresAt: number; email: string };
 
@@ -42,8 +45,9 @@ export async function signIn(appUrlInput: string, email: string, password: strin
   return session;
 }
 
+// ログアウトでは、保存したアプリの URL も消す（次のログインではデフォルトの URL に戻る）
 export async function signOut() {
-  await chrome.storage.local.remove("session");
+  await chrome.storage.local.remove(["session", "settings"]);
 }
 
 // 使えるアクセストークンを返す。期限が近ければ更新する。ログインしていなければ null。
@@ -57,7 +61,8 @@ export async function getAccessToken(): Promise<{ token: string; settings: Setti
     await chrome.storage.local.set({ session: refreshed });
     return { token: refreshed.accessToken, settings };
   } catch {
-    await signOut();
+    // トークンを更新できないときは、ログイン状態だけ消す。アプリの URL は残す
+    await chrome.storage.local.remove("session");
     return null;
   }
 }

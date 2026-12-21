@@ -6,7 +6,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true }, // tsconfig.json の "@/*" を解決する
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "extension/src/**/*.test.ts"],
     restoreMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,
