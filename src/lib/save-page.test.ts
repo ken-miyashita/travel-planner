@@ -11,7 +11,7 @@ vi.mock("./geocode", () => ({ geocode: vi.fn() }));
 
 const content = { pageTitle: "金閣寺 - Wikipedia", text: "金閣寺は京都にある寺院です。", imageUrls: ["https://example.com/a.jpg"] };
 
-function fakeSupabase(insertError: { message: string } | null = null) {
+function fakeSupabase(insertError: { message: string; code?: string } | null = null) {
   const insert = vi.fn().mockResolvedValue({ error: insertError });
   const from = vi.fn().mockReturnValue({ insert });
   return { client: { from } as unknown as SupabaseClient, from, insert };
@@ -142,5 +142,12 @@ describe("savePage", () => {
     const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "京都", tags: ["x"] });
 
     expect(result).toEqual({ ok: false, error: "保存できませんでした: new row violates row-level security policy" });
+  });
+
+  it("同じ URL がすでに保存されていれば、取り込み済みだと伝える", async () => {
+    const db = fakeSupabase({ message: "duplicate key value violates unique constraint", code: "23505" });
+    const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "京都", tags: ["x"] });
+
+    expect(result).toEqual({ ok: false, error: "すでに取り込んであります", duplicate: true });
   });
 });

@@ -9,7 +9,7 @@ export function contentColumns(content: PageContent | null) {
     : {};
 }
 
-export type SaveResult = { ok: true; title: string; tags: string[] } | { ok: false; error: string };
+export type SaveResult = { ok: true; title: string; tags: string[] } | { ok: false; error: string; duplicate?: true };
 
 // ページを 1 件保存する。画面のフォームと Chrome 拡張の両方から使う。
 // ページを取ってきて、地名（タイトル）やタグが空なら AI に決めてもらう。
@@ -59,6 +59,8 @@ export async function savePage(
     ...contentColumns(content),
     user_id: userId,
   });
+  // 一意制約（user_id, url）に当たった = すでに取り込んである
+  if (error?.code === "23505") return { ok: false, error: "すでに取り込んであります", duplicate: true };
   if (error) return { ok: false, error: `保存できませんでした: ${error.message}` };
   return { ok: true, title, tags };
 }

@@ -29,6 +29,6 @@ export async function POST(request: Request) {
     title: typeof body?.title === "string" ? body.title.trim() : "",
     tags: typeof body?.tags === "string" ? parseTags(body.tags) : [],
   });
-  if (!result.ok) return Response.json({ error: result.error }, { status: 422 });
+  if (!result.ok) return Response.json({ error: result.error }, { status: result.duplicate ? 409 : 422 });
   return Response.json({ title: result.title, tags: result.tags }, { status: 201 });
 }
