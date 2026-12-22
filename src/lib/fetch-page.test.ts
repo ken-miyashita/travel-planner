@@ -279,6 +279,33 @@ describe("fetchPage: 取り出し", () => {
     expect(page.text).toBe("合掌造りの集落です。");
   });
 
+  it("QR コード・アイコン・イラストなど、写真ではない画像は取り込まない", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body><main>
+        <p>安曇野のわさび田は、湧き水が流れる静かな場所です。</p>
+        <img src="/photos/wasabi.jpg" alt="わさび田">
+        <img src="/img/qr_code.png" alt="">
+        <img src="/img/page.png" alt="このページのQRコード">
+        <img src="/img/common/icon_print.png">
+        <img src="/img/header_logo.png">
+        <img src="/img/map.png" class="illust">
+        <img src="/img/tall.jpg" width="400" height="60">
+      </main></body>`),
+    );
+
+    const page = await fetchPage("https://example.com/azumino");
+
+    expect(page.imageUrls).toEqual(["https://example.com/photos/wasabi.jpg"]);
+  });
+
+  it("og:image が QR コードやアイコンなら使わない", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<head><meta property="og:image" content="https://example.com/img/icon_ogp.png"></head><body><p>本文</p></body>`),
+    );
+
+    expect((await fetchPage("https://example.com/")).imageUrls).toEqual([]);
+  });
+
   it("写真は 6 枚まで", async () => {
     const imgs = Array.from({ length: 10 }, (_, i) => `<img src="/p${i}.jpg">`).join("");
     fetchMock.mockResolvedValue(html(`<body>${imgs}</body>`));
