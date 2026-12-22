@@ -192,6 +192,93 @@ describe("fetchPage: 取り出し", () => {
     expect((await fetchPage("https://example.com/2")).pageTitle).toBeNull();
   });
 
+  it("関連記事のカードが <article> でも、本文は <main> から取る", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<html><body><main>
+        <h1>霧ヶ峰を歩く</h1>
+        <p>八島湿原を出発して、車山をめざします。眺めのよい草原の道が続きます。</p>
+        <img src="/photos/kirigamine.jpg">
+        <h2>関連記事</h2>
+        <div class="article-panel-list">
+          <article><a href="/2"><img src="/thumbs/kamakura.jpg"><h3>鎌倉七福神巡りと源氏山ハイキング</h3></a></article>
+          <article><a href="/3"><img src="/thumbs/fuji.jpg"><h3>富士山の絶景を見に行く</h3></a></article>
+        </div>
+      </main></body></html>`),
+    );
+
+    const page = await fetchPage("https://example.com/kirigamine");
+
+    expect(page.text).toContain("八島湿原を出発して");
+    expect(page.text).not.toContain("鎌倉");
+    expect(page.text).not.toContain("富士山");
+    expect(page.imageUrls).toEqual(["https://example.com/photos/kirigamine.jpg"]);
+  });
+
+  it("<article> が複数あれば、リンクでない文字がいちばん多いものを本文にする", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body>
+        <article><p>短い予告。</p></article>
+        <article><h1>金閣寺</h1><p>金閣寺は京都の北山にある寺院で、池に映る金色の舎利殿が見どころです。</p></article>
+        <p>ページの下のほうにある、記事とは関係のない長い文章がここに入ります。</p>
+      </body>`),
+    );
+
+    const page = await fetchPage("https://example.com/kinkaku");
+
+    expect(page.text).toBe("金閣寺\n金閣寺は京都の北山にある寺院で、池に映る金色の舎利殿が見どころです。");
+  });
+
+  it("関連記事・広告・共有ボタンなど、名前でわかる部分は除く", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body><div class="has-sidebar"><main>
+        <p>嵐山の竹林の小径は、朝早くに歩くと人が少なく静かです。渡月橋もすぐ近くにあります。</p>
+        <div class="ad-rc1">沖縄旅行のキャンペーン実施中</div>
+        <div id="relatedPosts">北海道の記事もどうぞ</div>
+        <section class="recommended-list">箱根のおすすめ</section>
+        <div class="article-single-share">共有する</div>
+        <div class="pr-panel">PR 長崎ツアー</div>
+      </main></div></body>`),
+    );
+
+    const page = await fetchPage("https://example.com/arashiyama");
+
+    expect(page.text).toBe("嵐山の竹林の小径は、朝早くに歩くと人が少なく静かです。渡月橋もすぐ近くにあります。");
+  });
+
+  it("本文を包む要素の名前に sidebar などが入っていても、本文は残す", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body><div class="layout-with-sidebar">
+        <p>奈良公園では鹿がのんびり過ごしています。東大寺の大仏殿まで歩いてすぐです。</p>
+      </div></body>`),
+    );
+
+    const page = await fetchPage("https://example.com/nara");
+
+    expect(page.text).toBe("奈良公園では鹿がのんびり過ごしています。東大寺の大仏殿まで歩いてすぐです。");
+  });
+
+  it("文字のほとんどがリンクのかたまりは除き、本文の中のリンクは残す", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body><main>
+        <p>宮島の<a href="/itsukushima">厳島神社</a>は、満潮のときに海に浮かんで見えます。</p>
+        <ul><li><a href="/a">札幌の時計台</a></li><li><a href="/b">那覇の国際通り</a></li></ul>
+      </main></body>`),
+    );
+
+    const page = await fetchPage("https://example.com/miyajima");
+
+    expect(page.text).toBe("宮島の厳島神社は、満潮のときに海に浮かんで見えます。");
+  });
+
+  it("<body> がない崩れた HTML でも、<head> の文字は本文に入れない", async () => {
+    fetchMock.mockResolvedValue(html("<html><head><title>白川郷 - 旅行サイト</title></head><p>合掌造りの集落です。</p></html>"));
+
+    const page = await fetchPage("https://example.com/shirakawago");
+
+    expect(page.pageTitle).toBe("白川郷 - 旅行サイト");
+    expect(page.text).toBe("合掌造りの集落です。");
+  });
+
   it("写真は 6 枚まで", async () => {
     const imgs = Array.from({ length: 10 }, (_, i) => `<img src="/p${i}.jpg">`).join("");
     fetchMock.mockResolvedValue(html(`<body>${imgs}</body>`));

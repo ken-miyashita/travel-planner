@@ -123,7 +123,9 @@ function extract(html: string, baseUrl: string): PageContent {
     }
   };
   addImage(meta('meta[property="og:image"]'));
-  const body = root.querySelector("article") ?? root.querySelector("main") ?? root.querySelector("body") ?? root;
+  root.querySelectorAll(NOISE_TAGS).forEach((el) => el.remove());
+  const body = pickMainContent(root);
+  removeNoiseBlocks(body);
   for (const img of body.querySelectorAll("img")) {
     if (images.length >= MAX_IMAGES) break;
     const width = Number(img.getAttribute("width") ?? "0");
@@ -131,7 +133,6 @@ function extract(html: string, baseUrl: string): PageContent {
     addImage(img.getAttribute("src") ?? img.getAttribute("data-src"));
   }
 
-  body.querySelectorAll("script, style, noscript, nav, header, footer, aside, form, iframe, svg").forEach((el) => el.remove());
   const text = body.structuredText
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
@@ -140,4 +141,73 @@ function extract(html: string, baseUrl: string): PageContent {
     .slice(0, MAX_TEXT_CHARS);
 
   return { pageTitle, text, imageUrls: images.slice(0, MAX_IMAGES) };
+}
+
+// 本文ではない要素。ページ全体から先に除く。
+const NOISE_TAGS = "head, script, style, noscript, nav, header, footer, aside, form, iframe, svg";
+
+// クラス名や id にこの語が入っている要素は、関連記事・広告・共有ボタンなどとみなして除く。
+// 短い語は単語として一致したときだけ、長い語は単語の先頭が一致したとき（relatedPosts など）に除く。
+const NOISE_WORDS_EXACT = new Set(["ad", "ads", "pr", "sns"]);
+const NOISE_WORDS_PREFIX = ["related", "recommend", "ranking", "popular", "advert", "sponsor", "share", "social", "sidebar", "breadcrumb"];
+
+// 文字のほとんどがリンクのかたまり（関連記事や広告の一覧）を除くときの、リンクの文字の割合
+const LINK_DENSITY_LIMIT = 0.6;
+
+type Element = ReturnType<typeof parse>;
+
+function textLength(el: Element) {
+  return el.text.replace(/\s+/g, "").length;
+}
+
+// リンクではない文字の数
+function plainTextLength(el: Element) {
+  const linkLength = el.querySelectorAll("a").reduce((sum, a) => sum + textLength(a), 0);
+  return Math.max(0, textLength(el) - linkLength);
+}
+
+// 本文の範囲を選ぶ。<article> が本文とは限らない（関連記事のカードが <article> のサイトもある）ので、
+// リンクでない文字がいちばん多い <article> を選び、それが <main>（なければ <body>）の文字の 3 割に満たなければ、
+// <main> か <body> をそのまま使う。閉じタグが崩れたページでは、パーサーが <main> や <body> を落とすことがあるので、最後は <html> を使う。
+function pickMainContent(root: Element): Element {
+  const outer = root.querySelector("main") ?? root.querySelector("body") ?? root.querySelector("html") ?? root;
+  let best: Element | null = null;
+  let bestLength = 0;
+  for (const article of root.querySelectorAll("article")) {
+    const length = plainTextLength(article);
+    if (length > bestLength) {
+      best = article;
+      bestLength = length;
+    }
+  }
+  if (best && bestLength >= plainTextLength(outer) * 0.3) return best;
+  return outer;
+}
+
+function hasNoiseName(el: Element) {
+  const names = `${el.getAttribute("class") ?? ""} ${el.getAttribute("id") ?? ""}`;
+  const words = names
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2") // relatedPosts → related Posts
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  return words.some((w) => NOISE_WORDS_EXACT.has(w) || NOISE_WORDS_PREFIX.some((p) => w.startsWith(p)));
+}
+
+// 本文の範囲から、関連記事・広告・共有ボタン・リンクの一覧を除く。
+function removeNoiseBlocks(body: Element) {
+  const bodyPlainLength = plainTextLength(body);
+  for (const el of body.querySelectorAll("div, section, article, ul, ol, table, dl, p, span")) {
+    if (!el.parentNode) continue;
+    const plain = plainTextLength(el);
+    // 名前だけで決めると、本文を包む要素（class="has-sidebar" など）まで消すおそれがある。本文の半分以上を含むものは残す
+    if (hasNoiseName(el) && plain < bodyPlainLength * 0.5) {
+      el.remove();
+      continue;
+    }
+    const total = textLength(el);
+    if (el.tagName !== "P" && el.tagName !== "SPAN" && total > 0 && (total - plain) / total > LINK_DENSITY_LIMIT) {
+      el.remove();
+    }
+  }
 }
