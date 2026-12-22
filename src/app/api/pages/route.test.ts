@@ -116,4 +116,13 @@ describe("POST /api/pages", () => {
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: "ページから地名を見つけられませんでした" });
   });
+
+  it("すでに取り込んであれば 409 で、そのことを返す", async () => {
+    vi.mocked(savePage).mockResolvedValue({ ok: false, error: "すでに取り込んであります", duplicate: true });
+
+    const res = await POST(request({ url: "https://example.com/" }));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "すでに取り込んであります" });
+  });
 });
