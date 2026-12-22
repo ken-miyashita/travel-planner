@@ -1,8 +1,10 @@
-import { loadSession, loadSettings, signIn, signOut } from "./auth.js";
+import { DEFAULT_APP_URL, loadSession, loadSettings, signIn, signOut } from "./auth.js";
 
 const form = document.querySelector<HTMLFormElement>("#login-form")!;
 const loggedIn = document.querySelector<HTMLElement>("#logged-in")!;
 const message = document.querySelector<HTMLElement>("#message")!;
+
+const appUrlInput = () => form.elements.namedItem("appUrl") as HTMLInputElement;
 
 async function render() {
   const [settings, session] = await Promise.all([loadSettings(), loadSession()]);
@@ -14,7 +16,7 @@ async function render() {
   } else {
     loggedIn.hidden = true;
     form.hidden = false;
-    if (settings) (form.elements.namedItem("appUrl") as HTMLInputElement).value = settings.appUrl;
+    appUrlInput().value = settings?.appUrl ?? DEFAULT_APP_URL;
   }
 }
 
@@ -32,6 +34,10 @@ form.addEventListener("submit", async (event) => {
     message.className = "error";
   }
   await render();
+});
+
+document.querySelector("#reset-app-url")!.addEventListener("click", () => {
+  appUrlInput().value = DEFAULT_APP_URL;
 });
 
 document.querySelector("#logout")!.addEventListener("click", async () => {
