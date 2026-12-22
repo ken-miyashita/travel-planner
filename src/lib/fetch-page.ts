@@ -110,12 +110,13 @@ function extract(html: string, baseUrl: string): PageContent {
   const pageTitle = meta('meta[property="og:title"]') ?? (root.querySelector("title")?.text.trim() || null);
 
   const images: string[] = [];
-  const addImage = (src: string | null | undefined) => {
+  const addImage = (src: string | null | undefined, hint = "") => {
     if (!src || src.startsWith("data:")) return;
     try {
       const abs = new URL(src, baseUrl);
       if (abs.protocol !== "https:" && abs.protocol !== "http:") return;
-      if (/\.(svg|gif|ico)(\?|$)/i.test(abs.pathname)) return; // アイコンやロゴを避ける
+      if (/\.(svg|gif|ico|bmp)(\?|$)/i.test(abs.pathname)) return; // アイコンやロゴを避ける
+      if (looksLikeNonPhoto(`${decodeURIComponent(abs.pathname)} ${hint}`)) return; // QR コード・イラスト・ロゴなどを避ける
       const s = abs.toString();
       if (!images.includes(s)) images.push(s);
     } catch {
@@ -129,8 +130,10 @@ function extract(html: string, baseUrl: string): PageContent {
   for (const img of body.querySelectorAll("img")) {
     if (images.length >= MAX_IMAGES) break;
     const width = Number(img.getAttribute("width") ?? "0");
-    if (width && width < 200) continue; // 小さな画像（アイコンなど）は飛ばす
-    addImage(img.getAttribute("src") ?? img.getAttribute("data-src"));
+    const height = Number(img.getAttribute("height") ?? "0");
+    if ((width && width < 200) || (height && height < 150)) continue; // 小さな画像（アイコンなど）は飛ばす
+    const hint = ["alt", "class", "id", "title"].map((a) => img.getAttribute(a) ?? "").join(" ");
+    addImage(img.getAttribute("src") ?? img.getAttribute("data-src"), hint);
   }
 
   const text = body.structuredText
@@ -141,6 +144,22 @@ function extract(html: string, baseUrl: string): PageContent {
     .slice(0, MAX_TEXT_CHARS);
 
   return { pageTitle, text, imageUrls: images.slice(0, MAX_IMAGES) };
+}
+
+// 写真ではなさそうな画像（QR コード・アイコン・ロゴ・バナー・イラストなど）を、
+// ファイルのパスや alt・class・id の言葉から見分ける。
+const NON_PHOTO_WORDS_EXACT = new Set(["qr", "qrcode", "btn", "bnr", "ico", "img_qr"]);
+const NON_PHOTO_WORDS_PREFIX = ["icon", "logo", "banner", "button", "sprite", "avatar", "badge", "emblem", "illust", "arrow", "qrcode"];
+const NON_PHOTO_JA = /QR|ＱＲ|二次元コード|アイコン|ロゴ|バナー|ボタン|イラスト|マーク|シンボル|キャラクター/i;
+
+function looksLikeNonPhoto(text: string): boolean {
+  if (NON_PHOTO_JA.test(text)) return true;
+  const words = text
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  return words.some((w) => NON_PHOTO_WORDS_EXACT.has(w) || NON_PHOTO_WORDS_PREFIX.some((p) => w.startsWith(p)));
 }
 
 // 本文ではない要素。ページ全体から先に除く。
