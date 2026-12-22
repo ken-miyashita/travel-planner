@@ -59,4 +59,33 @@ describe("geocode", () => {
 
     expect(await geocode("京都")).toBeNull();
   });
+
+  it("住所として見つからなければ、場所の検索で探し直す", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ status: "ZERO_RESULTS", results: [] }))
+      .mockResolvedValueOnce(Response.json({ places: [{ location: { latitude: 36.1, longitude: 138.2 } }] }));
+
+    expect(await geocode("霧ヶ峰")).toEqual({ lat: 36.1, lng: 138.2 });
+    expect(String(fetchMock.mock.calls[1][0])).toBe("https://places.googleapis.com/v1/places:searchText");
+    const init = fetchMock.mock.calls[1][1]!;
+    expect(JSON.parse(String(init.body)).textQuery).toBe("霧ヶ峰");
+    expect((init.headers as Record<string, string>)["X-Goog-Api-Key"]).toBe("test-key");
+  });
+
+  it("場所の検索でも見つからなければ null を返す", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ status: "ZERO_RESULTS", results: [] }))
+      .mockResolvedValueOnce(Response.json({}));
+
+    expect(await geocode("存在しない場所")).toBeNull();
+  });
+
+  it("場所の検索が使えなくても（許可がないなど）、null を返す", async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ status: "ZERO_RESULTS", results: [] }))
+      .mockResolvedValueOnce(new Response("denied", { status: 403 }));
+
+    expect(await geocode("霧ヶ峰")).toBeNull();
+    expect(console.error).toHaveBeenCalled();
+  });
 });
