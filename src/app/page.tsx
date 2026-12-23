@@ -11,12 +11,20 @@ export default function Home() {
       <Suspense fallback={<p className="p-6 pt-20 text-zinc-500">読み込み中…</p>}>
         <MapSection />
       </Suspense>
-      <Link
-        href="/register"
-        className="absolute top-4 left-4 z-20 rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background shadow-lg"
-      >
-        登録
-      </Link>
+      <div className="absolute top-4 left-4 z-20 flex gap-2">
+        <Link
+          href="/register"
+          className="rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background shadow-lg"
+        >
+          登録
+        </Link>
+        <Link
+          href="/list"
+          className="rounded-full bg-white/90 px-5 py-2 text-sm font-medium text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
+        >
+          一覧
+        </Link>
+      </div>
       <div className="absolute top-4 right-4 z-20 flex gap-2">
         <Link
           href="/settings/password"
