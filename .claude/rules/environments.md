@@ -26,6 +26,19 @@
 
 環境変数を足したり変えたりしたら、この表と `.env.example` も直す。Vercel・GitHub に値を入れるのは人がする。
 
+## Supabase Auth の設定
+
+本番用とテスト用の Supabase は別なので、Authentication の設定は両方に入れる。
+
+| 設定 | 本番用 Supabase | テスト用 Supabase |
+|---|---|---|
+| URL Configuration の Redirect URLs（パスワード再設定メールの戻り先） | `https://travel-planner-gray-five.vercel.app/**` | `https://travel-planner-*-ken-system-design.vercel.app/**` と `http://localhost:3000/**` |
+| メールのテンプレート | 標準のまま（カスタム SMTP がないと変えられない） | 同じ |
+| Email の Minimum password length | 8 | 8 |
+| Email の Secure password change | オン | オン |
+
+- Redirect URLs に `https://*.vercel.app/**` のような広い形を入れない。他人の Vercel のアプリにも再設定のリンクを渡せてしまう
+
 ## 決まり
 
 - **自動テストにはアプリのキーを渡さない。** テストは外部のサービスをモックにするので、キーはいらない。Claude Code が自由にコードを動かせる場所に、キーを置かないで済む。GitHub のシークレットに入れるのは、Claude Code の認証トークンだけ
