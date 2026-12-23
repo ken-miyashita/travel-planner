@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "./actions";
+import { ChatPanel } from "./chat-panel";
 import { SavedPagesMap, type MapPage } from "./saved-pages-map";
 import { listSavedPages } from "@/lib/saved-pages";
 
@@ -24,6 +25,7 @@ export default function Home() {
         >
           一覧
         </Link>
+        <ChatPanel />
       </div>
       <div className="absolute top-4 right-4 z-20 flex gap-2">
         <Link
