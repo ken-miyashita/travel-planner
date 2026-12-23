@@ -39,7 +39,7 @@ const COLUMN_WIDTH = 288;
 // ピンの先端から、吹き出し線を結ぶピンの頭までの高さ
 const PIN_HEAD_OFFSET = 28;
 
-const COLOR_NORMAL = { background: "#f9a8d4", borderColor: "#f472b6" }; // 薄いピンク
+const COLOR_NORMAL = { background: "#fb90c6", borderColor: "#ee5fa6" }; // 少し濃いピンク
 const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
 type Point = { x: number; y: number };
@@ -48,7 +48,7 @@ type Point = { x: number; y: number };
 type TooltipItem = { id: string; lat: number; lng: number; lines: string[] };
 type ClusterHover = (item: TooltipItem | null) => void;
 
-// 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（薄いピンク）。
+// 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（ピンク）。
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
