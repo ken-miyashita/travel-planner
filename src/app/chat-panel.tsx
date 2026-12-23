@@ -6,6 +6,7 @@ import { createBrowserRecognizer, createBrowserSpeaker, isBrowserVoiceSupported 
 import { isLikelyEcho } from "@/lib/voice/echo";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
+import { useSelectedPlaces } from "./selected-places";
 
 // 「AI と話す」ボタンと、右側に開くチャットパネル（docs/plan-develop-voice.md の段階 1・2）。
 // 地図の画面とは切り離した 1 つの部品にして、会話の状態もこの中に持つ。
@@ -14,6 +15,8 @@ import type { Recognizer, Speaker } from "@/lib/voice/types";
 // 声のやり取り（段階 2）: パネルを開くとマイクがつく。話した途中の文字をパネルに出し、
 // 少し黙ったら送る。返答は文ができたところから読み上げる。読み上げ中に話しかけると止まる。
 // 音声認識と読み上げは lib/voice/types.ts の入口だけを使うので、段階 3 で中身を替えられる。
+//
+// 地図で選んでいる地点（段階 4）は、話しかけるたびに一緒に送り、会話の話題にする。
 
 type Status = "idle" | "waiting" | "tool";
 type Source = "voice" | "text";
@@ -48,6 +51,11 @@ export function ChatPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
+  const { selectedIds: selectedPlaces, toggle: toggleSelected } = useSelectedPlaces();
+  const selectedRef = useRef<string[]>([]);
+  useEffect(() => {
+    selectedRef.current = selectedPlaces;
+  }, [selectedPlaces]);
 
   const messagesRef = useRef<ChatMessage[]>([]);
   const turnRef = useRef<Turn | null>(null);
@@ -114,7 +122,7 @@ export function ChatPanel() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, selectedPlaces: selectedRef.current }),
         signal: t.controller.signal,
       });
       if (!res.ok || !res.body) {
@@ -319,12 +327,33 @@ export function ChatPanel() {
             </div>
           </header>
 
+          <div className="border-b border-zinc-200 px-4 py-2 text-xs dark:border-zinc-800">
+            {selectedPlaces.length === 0 ? (
+              <p className="text-zinc-500">地図のピンを押して選ぶと、その場所を話題にできます</p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-zinc-500">話題:</span>
+                {selectedPlaces.map((place) => (
+                  <button
+                    key={place}
+                    type="button"
+                    onClick={() => toggleSelected(place)}
+                    title="話題から外す"
+                    className="rounded-full bg-red-50 px-2 py-0.5 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300"
+                  >
+                    {place} ×
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed">
             {messages.length === 0 && !turn && !heard && (
               <p className="text-zinc-500">
-                {voiceOn
-                  ? "話しかけてみてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」"
-                  : "保存した場所について聞いてみてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」"}
+                {selectedPlaces.length > 0
+                  ? `${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
+                  : `保存した場所について${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
               </p>
             )}
             {!voiceSupported && (

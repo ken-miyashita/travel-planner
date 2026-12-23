@@ -125,3 +125,23 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(out)).not.toContain("secret internal detail");
   });
 });
+
+describe("POST /api/chat（地図で選んだ地点）", () => {
+  it("選んだ地点があれば、runChat に一緒に渡す", async () => {
+    vi.mocked(runChat).mockResolvedValue({ refused: false });
+
+    const res = await POST(request({ ...conversation, selectedPlaces: ["清水寺", "金閣寺"] }));
+    await events(res);
+
+    expect(runChat).toHaveBeenCalledWith(["tools"], conversation.messages, expect.any(Function), {
+      selectedPlaces: ["清水寺", "金閣寺"],
+    });
+  });
+
+  it("選んだ地点の形が正しくなければ 400 で、AI を呼ばない", async () => {
+    const res = await POST(request({ ...conversation, selectedPlaces: "清水寺" }));
+
+    expect(res.status).toBe(400);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+});

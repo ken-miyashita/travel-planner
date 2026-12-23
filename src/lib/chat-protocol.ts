@@ -36,6 +36,26 @@ export function parseChatRequest(body: unknown): ChatMessage[] | null {
   return result;
 }
 
+export const MAX_SELECTED_PLACES = 20;
+export const MAX_PLACE_LENGTH = 100;
+
+// 地図で選んでいる地点（地名の一覧）を確かめる。送られていなければ空。形がおかしければ null。
+// 同じ地名は 1 つにまとめる。
+export function parseSelectedPlaces(body: unknown): string[] | null {
+  if (typeof body !== "object" || body === null) return null;
+  const places = (body as { selectedPlaces?: unknown }).selectedPlaces;
+  if (places === undefined) return [];
+  if (!Array.isArray(places) || places.length > MAX_SELECTED_PLACES) return null;
+  const result: string[] = [];
+  for (const p of places) {
+    if (typeof p !== "string") return null;
+    const name = p.trim();
+    if (name.length === 0 || name.length > MAX_PLACE_LENGTH) return null;
+    if (!result.includes(name)) result.push(name);
+  }
+  return result;
+}
+
 export function encodeChatEvent(event: ChatEvent): string {
   return JSON.stringify(event) + "\n";
 }

@@ -16,6 +16,7 @@ import {
   type ExitingItem,
 } from "@/lib/popup-animation";
 import { POPUP_GAP, clampScroll, layoutPopups, sortByY } from "@/lib/popup-layout";
+import { useSelectedPlaces } from "./selected-places";
 
 // 地図の 1 ピン = 1 つの場所（同じ地名で保存したページをまとめたもの）
 export type MapPage = {
@@ -51,13 +52,10 @@ type ClusterHover = (item: TooltipItem | null) => void;
 
 // 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（ピンク）。
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
+// 選んでいる場所はチャットパネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const { selectedIds, toggle } = useSelectedPlaces();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-
-  const toggle = useCallback((id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }, []);
 
   // 保存し直して場所がなくなったときに、選択も外す
   const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
