@@ -1,9 +1,11 @@
 "use client";
 
 import { MarkerClusterer } from "@googlemaps/markerclusterer";
-import { AdvancedMarker, APIProvider, InfoWindow, Map, useMap } from "@vis.gl/react-google-maps";
+import { AdvancedMarker, APIProvider, Map, Pin, useMap } from "@vis.gl/react-google-maps";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { placePath } from "@/lib/place-path";
+import { POPUP_GAP, clampScroll, layoutPopups, sortByY } from "@/lib/popup-layout";
 
 // 地図の 1 ピン = 1 つの場所（同じ地名で保存したページをまとめたもの）
 export type MapPage = {
@@ -20,11 +22,34 @@ const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 const JAPAN = { lat: 36.2, lng: 138.25 };
 
-// 保存した場所を地図にピンで出す。縮小すると近くのピンが件数付きの 1 つにまとまる。
+// ポップアップ列の位置（左上の「登録」ボタンの下から、画面の下まで）
+const COLUMN_LEFT = 16;
+const COLUMN_TOP = 64;
+const COLUMN_BOTTOM = 16;
+const COLUMN_WIDTH = 288;
+// ピンの先端から、吹き出し線を結ぶピンの頭までの高さ
+const PIN_HEAD_OFFSET = 28;
+
+const COLOR_NORMAL = { background: "#38bdf8", borderColor: "#0284c7" }; // 水色
+const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
+
+type Point = { x: number; y: number };
+
+// 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（水色）。
+// 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const toggle = useCallback((id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }, []);
+
+  // 保存し直して場所がなくなったときに、選択も外す
+  const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
+
   if (!API_KEY) {
     return (
-      <p className="text-amber-700 dark:text-amber-400">
+      <p className="p-6 text-amber-700 dark:text-amber-400">
         地図: 環境変数 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY が未設定です
       </p>
     );
@@ -32,19 +57,35 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
 
   return (
     <APIProvider apiKey={API_KEY} language="ja">
-      <div className="h-[420px] w-full overflow-hidden rounded-md">
-        <Map mapId={MAP_ID} defaultCenter={JAPAN} defaultZoom={5} gestureHandling="greedy">
-          <ClusteredMarkers pages={pages} />
+      <div className="absolute inset-0">
+        <Map
+          mapId={MAP_ID}
+          defaultCenter={JAPAN}
+          defaultZoom={5}
+          gestureHandling="greedy"
+          mapTypeControl={false}
+          streetViewControl={false}
+          fullscreenControl={false}
+        >
+          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} />
         </Map>
       </div>
+      <PopupLayer selected={selectedPages} onClose={toggle} />
     </APIProvider>
   );
 }
 
-function ClusteredMarkers({ pages }: { pages: MapPage[] }) {
+function ClusteredMarkers({
+  pages,
+  selectedIds,
+  onToggle,
+}: {
+  pages: MapPage[];
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+}) {
   const map = useMap();
   const [markers, setMarkers] = useState<Record<string, google.maps.marker.AdvancedMarkerElement>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const fitted = useRef(false);
 
   const clusterer = useMemo(() => (map ? new MarkerClusterer({ map }) : null), [map]);
@@ -87,23 +128,23 @@ function ClusteredMarkers({ pages }: { pages: MapPage[] }) {
     });
   }, []);
 
-  const selected = pages.find((p) => p.id === selectedId);
-
   return (
     <>
-      {pages.map((page) => (
-        <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onSelect={setSelectedId} />
-      ))}
-      {selected && markers[selected.id] && (
-        <InfoWindow anchor={markers[selected.id]} onCloseClick={() => setSelectedId(null)} headerContent={<strong>{selected.title}</strong>}>
-          <div className="flex max-w-60 flex-col gap-1 text-sm text-zinc-900">
-            <p>保存したページ: {selected.count} 件</p>
-            {selected.tags.length > 0 && <p>{selected.tags.join("、")}</p>}
-            <Link href={`/places/${encodeURIComponent(selected.title)}`} className="text-blue-700 underline">
-              まとめと写真を見る
-            </Link>
-          </div>
-        </InfoWindow>
+      {pages.map((page) =>
+        selectedIds.includes(page.id) ? (
+          // 選んだピンはまとめず、いつも単独で出す（吹き出し線の行き先になる）
+          <AdvancedMarker
+            key={`selected-${page.id}`}
+            position={{ lat: page.lat, lng: page.lng }}
+            title={page.title}
+            zIndex={1}
+            onClick={() => onToggle(page.id)}
+          >
+            <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
+          </AdvancedMarker>
+        ) : (
+          <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} />
+        ),
       )}
     </>
   );
@@ -114,11 +155,11 @@ function ClusteredMarkers({ pages }: { pages: MapPage[] }) {
 function PageMarker({
   page,
   setMarkerRef,
-  onSelect,
+  onToggle,
 }: {
   page: MapPage;
   setMarkerRef: (marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => void;
-  onSelect: (id: string) => void;
+  onToggle: (id: string) => void;
 }) {
   const ref = useCallback(
     (marker: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(marker, page.id),
@@ -129,7 +170,188 @@ function PageMarker({
       position={{ lat: page.lat, lng: page.lng }}
       title={page.title}
       ref={ref}
-      onClick={() => onSelect(page.id)}
-    />
+      onClick={() => onToggle(page.id)}
+    >
+      <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+    </AdvancedMarker>
+  );
+}
+
+// 地図の上の位置（画面の左上からの px）を、地図の動きに合わせてリアルタイムに求める。
+// 地図をパン・ズームしたり、ウインドウの大きさを変えたりするたびに計算し直す。
+function useMarkerPoints(pages: MapPage[]): Record<string, Point> {
+  const map = useMap();
+  const [points, setPoints] = useState<Record<string, Point>>({});
+  const overlayRef = useRef<google.maps.OverlayView | null>(null);
+  const pagesRef = useRef(pages);
+
+  const update = useCallback(() => {
+    const projection = overlayRef.current?.getProjection();
+    if (!projection) return;
+    const next: Record<string, Point> = {};
+    for (const p of pagesRef.current) {
+      const px = projection.fromLatLngToContainerPixel(new google.maps.LatLng(p.lat, p.lng));
+      if (px) next[p.id] = { x: px.x, y: px.y };
+    }
+    setPoints(next);
+  }, []);
+
+  useEffect(() => {
+    if (!map) return;
+    const overlay = new google.maps.OverlayView();
+    overlay.onAdd = () => {};
+    overlay.onRemove = () => {};
+    overlay.draw = update;
+    overlay.setMap(map);
+    overlayRef.current = overlay;
+
+    const listeners = ["bounds_changed", "center_changed", "zoom_changed", "idle", "projection_changed"].map((event) =>
+      map.addListener(event, update),
+    );
+    window.addEventListener("resize", update);
+    return () => {
+      listeners.forEach((l) => l.remove());
+      window.removeEventListener("resize", update);
+      overlay.setMap(null);
+      overlayRef.current = null;
+    };
+  }, [map, update]);
+
+  // 選んだ場所が変わったら、すぐ計算し直す
+  useEffect(() => {
+    pagesRef.current = pages;
+    update();
+  }, [pages, update]);
+
+  return points;
+}
+
+// 左に並べるポップアップ列と、ピンとの間の吹き出し線
+function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: string) => void }) {
+  const points = useMarkerPoints(selected);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [scroll, setScroll] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // 地図の上にあるピンのポップアップほど上に並べる。吹き出しがほとんど交差しない
+  const ordered = useMemo(() => sortByY(selected, (id) => points[id]?.y), [selected, points]);
+
+  const available = Math.max(0, size.height - COLUMN_TOP - COLUMN_BOTTOM);
+  const layout = layoutPopups(ordered.length, available);
+  const offset = clampScroll(scroll, layout.maxScroll);
+  const step = layout.height + POPUP_GAP;
+  const edgeX = COLUMN_LEFT + COLUMN_WIDTH;
+
+  const scrollBy = (delta: number) => setScroll(clampScroll(offset + delta, layout.maxScroll));
+
+  return (
+    <div ref={rootRef} className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      <svg className="absolute inset-0 h-full w-full" aria-hidden>
+        {ordered.map((page, i) => {
+          const point = points[page.id];
+          if (!point) return null;
+          const cardMid = COLUMN_TOP + i * step - offset + layout.height / 2;
+          const cy = Math.min(Math.max(cardMid, COLUMN_TOP), COLUMN_TOP + available);
+          const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
+          return (
+            <polygon
+              key={page.id}
+              points={`${edgeX},${cy - 7} ${edgeX},${cy + 7} ${tip}`}
+              fill="rgba(255,255,255,0.92)"
+              stroke="#ef4444"
+              strokeWidth={1.5}
+              strokeLinejoin="round"
+            />
+          );
+        })}
+      </svg>
+
+      {ordered.length > 0 && (
+        <div
+          className="absolute overflow-hidden"
+          style={{ left: COLUMN_LEFT, top: COLUMN_TOP, bottom: COLUMN_BOTTOM, width: COLUMN_WIDTH }}
+          onWheel={(e) => scrollBy(e.deltaY)}
+        >
+          {ordered.map((page, i) => (
+            <PopupCard
+              key={page.id}
+              page={page}
+              top={i * step - offset}
+              height={layout.height}
+              onClose={() => onClose(page.id)}
+            />
+          ))}
+          {offset > 0 && (
+            <ScrollButton direction="up" onClick={() => scrollBy(-step)} />
+          )}
+          {offset < layout.maxScroll && (
+            <ScrollButton direction="down" onClick={() => scrollBy(step)} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ScrollButton({ direction, onClick }: { direction: "up" | "down"; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={direction === "up" ? "上へスクロール" : "下へスクロール"}
+      className={`pointer-events-auto absolute left-1/2 z-10 flex h-7 w-12 -translate-x-1/2 items-center justify-center rounded-full bg-zinc-900/80 text-white shadow ${
+        direction === "up" ? "top-1" : "bottom-1"
+      }`}
+    >
+      {direction === "up" ? "▲" : "▼"}
+    </button>
+  );
+}
+
+function PopupCard({
+  page,
+  top,
+  height,
+  onClose,
+}: {
+  page: MapPage;
+  top: number;
+  height: number;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="pointer-events-auto absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-lg"
+      style={{ top, height }}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <strong className="truncate text-base">{page.title}</strong>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={`${page.title} を閉じる`}
+          className="-mt-1 -mr-1 shrink-0 rounded px-2 py-0.5 text-lg leading-none text-zinc-500 hover:bg-zinc-100"
+        >
+          ×
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <p>保存したページ: {page.count} 件</p>
+        {page.tags.length > 0 && <p className="text-zinc-600">{page.tags.join("、")}</p>}
+      </div>
+      <Link href={placePath(page.title)} className="shrink-0 text-blue-700 underline">
+        まとめと写真を見る
+      </Link>
+    </div>
   );
 }
