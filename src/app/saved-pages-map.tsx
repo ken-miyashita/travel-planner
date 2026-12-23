@@ -5,6 +5,7 @@ import { AdvancedMarker, APIProvider, Map, Pin, useMap } from "@vis.gl/react-goo
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pickClusterTitles } from "@/lib/cluster-titles";
+import { cameraForBounds, easeInOut, interpolateCamera } from "@/lib/cluster-zoom";
 import { placePath } from "@/lib/place-path";
 import {
   FADE_MS,
@@ -98,6 +99,32 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   );
 }
 
+// クラスターをクリックしたとき、含まれるピンが全部見える位置まで、なめらかにズームインする
+let zoomFrame = 0;
+const ZOOM_MS = 600;
+function animateToCluster(_event: google.maps.MapMouseEvent, cluster: { bounds?: google.maps.LatLngBounds }, map: google.maps.Map) {
+  const bounds = cluster.bounds?.toJSON();
+  const div = map.getDiv();
+  const center = map.getCenter();
+  const zoom = map.getZoom();
+  if (!bounds || !center || zoom === undefined) return;
+  const from = { lat: center.lat(), lng: center.lng(), zoom };
+  const to = cameraForBounds(bounds, div.clientWidth, div.clientHeight, 48, 20);
+  cancelAnimationFrame(zoomFrame);
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    map.moveCamera({ center: { lat: to.lat, lng: to.lng }, zoom: to.zoom });
+    return;
+  }
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / ZOOM_MS);
+    const c = interpolateCamera(from, to, easeInOut(t));
+    map.moveCamera({ center: { lat: c.lat, lng: c.lng }, zoom: c.zoom });
+    if (t < 1) zoomFrame = requestAnimationFrame(step);
+  };
+  zoomFrame = requestAnimationFrame(step);
+}
+
 function ClusteredMarkers({
   pages,
   selectedIds,
@@ -136,7 +163,7 @@ function ClusteredMarkers({
   const clusterer = useMemo(
     // titlesOf は ref を読むが、読むのはクラスターにマウスを重ねたとき（描画中ではない）
     // eslint-disable-next-line react-hooks/refs
-    () => (map ? new MarkerClusterer({ map, renderer: createClusterRenderer(titlesOf, onClusterHover) }) : null),
+    () => (map ? new MarkerClusterer({ map, renderer: createClusterRenderer(titlesOf, onClusterHover), onClusterClick: animateToCluster }) : null),
     [map, titlesOf, onClusterHover],
   );
 
