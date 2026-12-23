@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type
 import { MAX_MESSAGE_LENGTH, readChatEvents, type ChatMessage } from "@/lib/chat-protocol";
 import { createBrowserRecognizer, createBrowserSpeaker, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
+import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
 import { useSelectedPlaces } from "./selected-places";
@@ -17,6 +18,7 @@ import { useSelectedPlaces } from "./selected-places";
 // 音声認識と読み上げは lib/voice/types.ts の入口だけを使うので、段階 3 で中身を替えられる。
 //
 // 地図で選んでいる地点（段階 4）は、話しかけるたびに一緒に送り、会話の話題にする。
+// 読み上げる文に地図のピンの地名があれば、言う 0.5 秒前から言い終えた 2 秒後まで、そのピンを目立たせる。
 
 type Status = "idle" | "waiting" | "tool";
 type Source = "voice" | "text";
@@ -51,7 +53,12 @@ export function ChatPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
-  const { selectedIds: selectedPlaces, toggle: toggleSelected } = useSelectedPlaces();
+  const {
+    selectedIds: selectedPlaces,
+    toggle: toggleSelected,
+    setHighlightedIds,
+    getPlaceNames,
+  } = useSelectedPlaces();
   const selectedRef = useRef<string[]>([]);
   useEffect(() => {
     selectedRef.current = selectedPlaces;
@@ -67,6 +74,9 @@ export function ChatPanel() {
   const recognizerRef = useRef<Recognizer | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
   const voiceOnRef = useRef(false);
+  const charsPerSecRef = useRef(DEFAULT_CHARS_PER_SEC); // 読み上げの速さの見積もり
+  const highlightTimersRef = useRef<number[]>([]);
+  const highlightCountsRef = useRef(new Map<string, number>()); // 同じ地名の期間が重なっても数えて外す
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,15 +88,49 @@ export function ChatPanel() {
     setMessages(next);
   }
 
+  function publishHighlights() {
+    setHighlightedIds([...highlightCountsRef.current.entries()].filter(([, n]) => n > 0).map(([name]) => name));
+  }
+
+  function clearHighlights() {
+    highlightTimersRef.current.forEach((id) => window.clearTimeout(id));
+    highlightTimersRef.current = [];
+    highlightCountsRef.current.clear();
+    setHighlightedIds([]);
+  }
+
+  // 文を読み始めたときに呼ぶ。地名を言う時刻を見積もって、ピンを目立たせる予定を入れる
+  function scheduleHighlights(text: string) {
+    const windows = highlightWindows(findPlaceMentions(text, getPlaceNames()), charsPerSecRef.current);
+    for (const w of windows) {
+      const add = (delta: number) => {
+        const counts = highlightCountsRef.current;
+        counts.set(w.name, Math.max(0, (counts.get(w.name) ?? 0) + delta));
+        publishHighlights();
+      };
+      highlightTimersRef.current.push(window.setTimeout(() => add(1), w.startMs), window.setTimeout(() => add(-1), w.endMs));
+    }
+  }
+
   function speak(text: string) {
     if (!voiceOnRef.current || !speakerRef.current) return;
-    speakerRef.current.speak(text);
+    let startedAt = 0;
+    speakerRef.current.speak(text, {
+      onStart: () => {
+        startedAt = performance.now();
+        scheduleHighlights(text);
+      },
+      onEnd: () => {
+        if (startedAt) charsPerSecRef.current = updateCharsPerSec(charsPerSecRef.current, text.length, performance.now() - startedAt);
+      },
+    });
     lastSpokenRef.current += text;
   }
 
   // 進行中の返答を止める。届いた分の返答は会話に残し、何も届いていなければ話しかけを次に持ち越す
   function interrupt() {
     speakerRef.current?.cancel();
+    clearHighlights();
     const t = turnRef.current;
     if (!t) return;
     turnRef.current = null;
@@ -212,6 +256,7 @@ export function ChatPanel() {
   });
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
+  const onVoiceStopped = useEffectEvent(() => clearHighlights());
 
   // マイクのオン・オフ。パネルを開いている間だけ動かす
   useEffect(() => {
@@ -233,6 +278,7 @@ export function ChatPanel() {
       utteranceRef.current = "";
       interimRef.current = "";
       speakerRef.current?.cancel();
+      onVoiceStopped();
       setListening(false);
       setHeard("");
     };

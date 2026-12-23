@@ -54,8 +54,13 @@ type ClusterHover = (item: TooltipItem | null) => void;
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 // 選んでいる場所はチャットパネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
-  const { selectedIds, toggle } = useSelectedPlaces();
+  const { selectedIds, toggle, highlightedIds, registerPlaceNames } = useSelectedPlaces();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  // AI の読み上げに出てきた地名を見つけられるよう、ピンの地名をパネルに知らせる
+  useEffect(() => {
+    registerPlaceNames(pages.map((p) => p.title));
+  }, [pages, registerPlaceNames]);
 
   // 保存し直して場所がなくなったときに、選択も外す
   const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
@@ -88,7 +93,14 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           streetViewControl={false}
           fullscreenControl={false}
         >
-          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} onHover={setHoveredId} onClusterHover={setClusterTip} />
+          <ClusteredMarkers
+            pages={pages}
+            selectedIds={selectedIds}
+            highlightedIds={highlightedIds}
+            onToggle={toggle}
+            onHover={setHoveredId}
+            onClusterHover={setClusterTip}
+          />
         </Map>
       </div>
       <HoverTooltip items={tooltipItems} />
@@ -100,12 +112,14 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
 function ClusteredMarkers({
   pages,
   selectedIds,
+  highlightedIds,
   onToggle,
   onHover,
   onClusterHover,
 }: {
   pages: MapPage[];
   selectedIds: string[];
+  highlightedIds: string[];
   onToggle: (id: string) => void;
   onHover: (id: string | null) => void;
   onClusterHover: ClusterHover;
@@ -216,6 +230,7 @@ function ClusteredMarkers({
           key={page.id}
           page={page}
           selected={selectedIds.includes(page.id)}
+          highlighted={highlightedIds.includes(page.id)}
           setMarkerRef={setMarkerRef}
           onToggle={onToggle}
           onHover={onHover}
@@ -356,12 +371,14 @@ function useHoverRef(
 function PageMarker({
   page,
   selected,
+  highlighted,
   setMarkerRef,
   onToggle,
   onHover,
 }: {
   page: MapPage;
   selected: boolean;
+  highlighted: boolean;
   setMarkerRef: (marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => void;
   onToggle: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -377,6 +394,9 @@ function PageMarker({
       zIndex={selected ? 1 : undefined}
       ref={combinedRef}
       onClick={() => onToggle(page.id)}
+      // AI が読み上げている地名のピンは、色を変えずに大きさを脈打たせる（globals.css の .pin-pulse）。
+      // Pin はマーカーの中身を入れ替えるので、Pin を包むのではなく、中身を包む要素に付ける
+      className={highlighted ? "pin-pulse" : undefined}
     >
       <Pin {...(selected ? COLOR_SELECTED : COLOR_NORMAL)} glyphColor="#ffffff" />
     </AdvancedMarker>
