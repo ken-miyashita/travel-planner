@@ -15,8 +15,9 @@ export interface Recognizer {
 }
 
 export interface Speaker {
-  // 文を読み上げの列に足す。前の文が終わってから読む
-  speak(text: string): void;
+  // 文を読み上げの列に足す。前の文が終わってから読む。
+  // onStart はその文を読み始めたとき、onEnd は最後まで読み終えたときに呼ぶ（止めたときは呼ばない）
+  speak(text: string, hooks?: { onStart?: () => void; onEnd?: () => void }): void;
   // 読み上げを止め、列も空にする
   cancel(): void;
   // 読み上げ中か。withinMs を渡すと、読み終えてからその時間内も読み上げ中とみなす

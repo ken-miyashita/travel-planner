@@ -1,5 +1,5 @@
 import { isAiConfigured, runChat } from "@/lib/ai";
-import { encodeChatEvent, parseChatRequest, type ChatEvent } from "@/lib/chat-protocol";
+import { encodeChatEvent, parseChatRequest, parseSelectedPlaces, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -17,8 +17,12 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return Response.json({ error: "ログインしていません" }, { status: 401 });
 
-  const messages = parseChatRequest(await request.json().catch(() => null));
+  const body: unknown = await request.json().catch(() => null);
+  const messages = parseChatRequest(body);
   if (!messages) return Response.json({ error: "会話の形が正しくありません" }, { status: 400 });
+  // 地図で選んでいる地点（段階 4）。選んでいなければ空
+  const selectedPlaces = parseSelectedPlaces(body);
+  if (!selectedPlaces) return Response.json({ error: "選んだ地点の形が正しくありません" }, { status: 400 });
 
   const tools = createChatTools(supabase);
   const encoder = new TextEncoder();
@@ -27,7 +31,10 @@ export async function POST(request: Request) {
     async start(controller) {
       const send = (event: ChatEvent) => controller.enqueue(encoder.encode(encodeChatEvent(event)));
       try {
-        const { refused } = await runChat(tools, messages, send);
+        const { refused } =
+          selectedPlaces.length > 0
+            ? await runChat(tools, messages, send, { selectedPlaces })
+            : await runChat(tools, messages, send);
         if (refused) send({ type: "error", message: "この質問には答えられませんでした" });
         send({ type: "done" });
       } catch (e) {

@@ -25,6 +25,22 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* AI が読み上げている地名のピン: 0.5 秒ごとに 1 倍と 1.6 倍を行き来する（ピンの先は動かさない） */
+@keyframes pin-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.6);
+  }
+}
+
+.pin-pulse {
+  animation: pin-pulse 0.5s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
 @layer components {
   .input {
     @apply rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700;

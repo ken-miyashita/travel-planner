@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { encodeChatEvent, MAX_MESSAGES, parseChatRequest, readChatEvents, type ChatEvent } from "./chat-protocol";
+import {
+  encodeChatEvent,
+  MAX_MESSAGES,
+  MAX_PLACE_LENGTH,
+  MAX_SELECTED_PLACES,
+  parseChatRequest,
+  parseSelectedPlaces,
+  readChatEvents,
+  type ChatEvent,
+} from "./chat-protocol";
 
 describe("parseChatRequest", () => {
   it("user と assistant が交互で、user で終わる会話を受け付ける", () => {
@@ -103,5 +112,26 @@ describe("readChatEvents", () => {
       { type: "text", text: "a" },
       { type: "done" },
     ]);
+  });
+});
+
+describe("parseSelectedPlaces", () => {
+  it("地名の一覧を受け付け、前後の空白を取り、同じ地名は 1 つにする", () => {
+    expect(parseSelectedPlaces({ selectedPlaces: [" 清水寺 ", "金閣寺", "清水寺"] })).toEqual(["清水寺", "金閣寺"]);
+  });
+
+  it("送られていなければ空", () => {
+    expect(parseSelectedPlaces({ messages: [] })).toEqual([]);
+  });
+
+  it.each([
+    ["本文がない", null],
+    ["配列でない", { selectedPlaces: "清水寺" }],
+    ["文字でないものを含む", { selectedPlaces: ["清水寺", 1] }],
+    ["空の地名を含む", { selectedPlaces: ["  "] }],
+    ["地名が長すぎる", { selectedPlaces: ["あ".repeat(MAX_PLACE_LENGTH + 1)] }],
+    ["多すぎる", { selectedPlaces: Array.from({ length: MAX_SELECTED_PLACES + 1 }, (_, i) => `場所${i}`) }],
+  ])("%s なら null", (_, body) => {
+    expect(parseSelectedPlaces(body)).toBeNull();
   });
 });

@@ -118,7 +118,7 @@ export function createBrowserSpeaker(): Speaker {
   });
 
   return {
-    speak(text) {
+    speak(text, hooks) {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "ja-JP";
       if (voice) u.voice = voice;
@@ -128,7 +128,13 @@ export function createBrowserSpeaker(): Speaker {
         if (gen === generation) pending = Math.max(0, pending - 1);
         lastEndedAt = Date.now();
       };
-      u.onend = done;
+      u.onstart = () => {
+        if (gen === generation) hooks?.onStart?.();
+      };
+      u.onend = () => {
+        done();
+        if (gen === generation) hooks?.onEnd?.();
+      };
       u.onerror = done;
       pending += 1;
       synth.speak(u);
