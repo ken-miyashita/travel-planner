@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { fetchPage, type PageContent } from "@/lib/fetch-page";
 import { geocode } from "@/lib/geocode";
 import { contentColumns, savePage } from "@/lib/save-page";
+import { placePath } from "@/lib/place-path";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
 
 export type FormState = { error?: string; ok?: boolean };
@@ -27,8 +28,9 @@ export async function addSavedPage(_prev: FormState, formData: FormData): Promis
   const result = await savePage(supabase, user.id, fields);
   if (!result.ok) return { error: result.error };
 
+  // 保存したら地図に戻る
   revalidatePath("/");
-  return { ok: true };
+  redirect("/");
 }
 
 export async function updateSavedPage(
@@ -66,17 +68,30 @@ export async function updateSavedPage(
     .eq("id", id);
   if (error) return { error: `更新できませんでした: ${error.message}` };
 
+  // 更新したらまとめ画面に戻る（地名を直したときは、直した先の場所のまとめ）
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(placePath(fields.title));
 }
 
 export async function deleteSavedPage(id: string) {
   const { supabase } = await requireUser();
+  const { data: page } = await supabase.from("saved_pages").select("title").eq("id", id).maybeSingle();
+
   const { error } = await supabase.from("saved_pages").delete().eq("id", id);
   if (error) throw new Error(`削除できませんでした: ${error.message}`);
 
+  // 同じ場所に別のページが残っていればまとめ画面へ、なくなったら地図へ戻る
+  let destination = "/";
+  if (page) {
+    const { count } = await supabase
+      .from("saved_pages")
+      .select("id", { count: "exact", head: true })
+      .eq("title", page.title);
+    if ((count ?? 0) > 0) destination = placePath(page.title);
+  }
+
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(destination);
 }
 
 export async function signOut() {

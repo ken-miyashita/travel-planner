@@ -1,27 +1,23 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useActionState } from "react";
 import type { FormState } from "./actions";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
   defaults?: { title: string; url: string; tags: string[] };
-  resetOnSuccess?: boolean;
   titleOptional?: boolean; // 保存のときは地名とタグを空にでき、AI がページから決める
+  cancelHref?: string; // 指定すると「キャンセル」ボタンを出す
 };
 
 // 保存と編集で共通のフォーム（地名・URL・タグ）
-export function SavedPageForm({ action, submitLabel, defaults, resetOnSuccess, titleOptional }: Props) {
+export function SavedPageForm({ action, submitLabel, defaults, titleOptional, cancelHref }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (resetOnSuccess && state.ok) formRef.current?.reset();
-  }, [state, resetOnSuccess]);
 
   return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-3">
+    <form action={formAction} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className="text-sm">URL</span>
         <input name="url" type="url" defaultValue={defaults?.url} required className="input" placeholder="https://..." />
@@ -35,10 +31,15 @@ export function SavedPageForm({ action, submitLabel, defaults, resetOnSuccess, t
         <input name="tags" defaultValue={defaults?.tags.join(", ")} className="input" placeholder="嵐山, 清水寺" />
       </label>
       {state.error && <p className="text-sm text-red-700 dark:text-red-400">{state.error}</p>}
-      <div>
+      <div className="flex gap-3">
         <button type="submit" disabled={pending} className="button">
           {pending ? (titleOptional ? "ページを読んでいます…" : "送信中…") : submitLabel}
         </button>
+        {cancelHref && (
+          <Link href={cancelHref} className="button-secondary">
+            キャンセル
+          </Link>
+        )}
       </div>
     </form>
   );
