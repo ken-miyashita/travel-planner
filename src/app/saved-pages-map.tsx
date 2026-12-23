@@ -4,6 +4,7 @@ import { MarkerClusterer } from "@googlemaps/markerclusterer";
 import { AdvancedMarker, APIProvider, Map, Pin, useMap } from "@vis.gl/react-google-maps";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { pickClusterTitles } from "@/lib/cluster-titles";
 import { placePath } from "@/lib/place-path";
 import {
   FADE_MS,
@@ -43,6 +44,10 @@ const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
 type Point = { x: number; y: number };
 
+// ホバー中に出すツールチップ（1 つの場所、またはクラスター）
+type TooltipItem = { id: string; lat: number; lng: number; lines: string[] };
+type ClusterHover = (item: TooltipItem | null) => void;
+
 // 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（薄いピンク）。
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
@@ -56,7 +61,13 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   // 保存し直して場所がなくなったときに、選択も外す
   const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
   // ホバー中の場所（選んだピンでも、選んでいないピンでも出す）
-  const hoveredPages = useMemo(() => pages.filter((p) => p.id === hoveredId), [pages, hoveredId]);
+  const [clusterTip, setClusterTip] = useState<TooltipItem | null>(null);
+  const tooltipItems = useMemo<TooltipItem[]>(() => {
+    const items = pages
+      .filter((p) => p.id === hoveredId)
+      .map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, lines: [p.title] }));
+    return clusterTip ? [...items, clusterTip] : items;
+  }, [pages, hoveredId, clusterTip]);
 
   if (!API_KEY) {
     return (
@@ -78,10 +89,10 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           streetViewControl={false}
           fullscreenControl={false}
         >
-          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} onHover={setHoveredId} />
+          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} onHover={setHoveredId} onClusterHover={setClusterTip} />
         </Map>
       </div>
-      <HoverTooltip pages={hoveredPages} />
+      <HoverTooltip items={tooltipItems} />
       <PopupLayer selected={selectedPages} onClose={toggle} />
     </APIProvider>
   );
@@ -92,17 +103,49 @@ function ClusteredMarkers({
   selectedIds,
   onToggle,
   onHover,
+  onClusterHover,
 }: {
   pages: MapPage[];
   selectedIds: string[];
   onToggle: (id: string) => void;
   onHover: (id: string | null) => void;
+  onClusterHover: ClusterHover;
 }) {
   const map = useMap();
   const [markers, setMarkers] = useState<Record<string, google.maps.marker.AdvancedMarkerElement>>({});
   const fitted = useRef(false);
 
-  const clusterer = useMemo(() => (map ? new MarkerClusterer({ map }) : null), [map]);
+  // クラスターの描画（コールバック）から、最新のピンと場所を読むための参照
+  const markersRef = useRef(markers);
+  const pagesRef = useRef(pages);
+  useEffect(() => {
+    markersRef.current = markers;
+    pagesRef.current = pages;
+  }, [markers, pages]);
+
+  // クラスターに含まれるピンから、場所の名前を引く
+  const titlesOf = useCallback((members: unknown[] | undefined) => {
+    const ids = new Set(
+      Object.entries(markersRef.current)
+        .filter(([, m]) => members?.includes(m))
+        .map(([id]) => id),
+    );
+    return pagesRef.current.filter((p) => ids.has(p.id)).map((p) => p.title);
+  }, []);
+
+  const clusterer = useMemo(
+    // titlesOf は ref を読むが、読むのはクラスターにマウスを重ねたとき（描画中ではない）
+    // eslint-disable-next-line react-hooks/refs
+    () => (map ? new MarkerClusterer({ map, renderer: createClusterRenderer(titlesOf, onClusterHover) }) : null),
+    [map, titlesOf, onClusterHover],
+  );
+
+  // 地図が動いてクラスターが作り直されると mouseleave が来ないことがあるので、ツールチップを消す
+  useEffect(() => {
+    if (!map) return;
+    const l = map.addListener("zoom_changed", () => onClusterHover(null));
+    return () => l.remove();
+  }, [map, onClusterHover]);
 
   useEffect(() => {
     if (!clusterer) return;
@@ -144,16 +187,58 @@ function ClusteredMarkers({
 
   return (
     <>
-      {pages.map((page) =>
-        selectedIds.includes(page.id) ? (
-          // 選んだピンはまとめず、いつも単独で出す（吹き出し線の行き先になる）
-          <SelectedMarker key={`selected-${page.id}`} page={page} onToggle={onToggle} onHover={onHover} />
-        ) : (
-          <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} onHover={onHover} />
-        ),
-      )}
+      {pages.map((page) => (
+        // 選んだピンも選んでいないピンも、位置関係だけでまとめる
+        <PageMarker
+          key={page.id}
+          page={page}
+          selected={selectedIds.includes(page.id)}
+          setMarkerRef={setMarkerRef}
+          onToggle={onToggle}
+          onHover={onHover}
+        />
+      ))}
     </>
   );
+}
+
+// クラスターの描画。標準の見た目だと「Cluster of N markers」という小さな標準ツールチップが出るので、
+// 自前の要素で描き、ホバーでこのアプリのツールチップを出す。
+// ツールチップの地名は pickClusterTitles（重複を除き、文字コード順の先頭 3 つ）で決める。
+function createClusterRenderer(titlesOf: (members: unknown[] | undefined) => string[], onClusterHover: ClusterHover) {
+  return {
+    render: ({
+      count,
+      position,
+      markers: members,
+    }: {
+      count: number;
+      position: google.maps.LatLng | google.maps.LatLngLiteral;
+      markers?: unknown[];
+    }) => {
+      const el = document.createElement("div");
+      el.textContent = String(count);
+      el.style.cssText =
+        "display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:9999px;" +
+        "background:#2563eb;color:#fff;font-weight:700;font-size:14px;border:3px solid rgba(255,255,255,.9);" +
+        "box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer";
+      const latLng = new google.maps.LatLng(position);
+      el.addEventListener("mouseenter", () =>
+        onClusterHover({
+          id: `cluster-${latLng.lat()}-${latLng.lng()}`,
+          lat: latLng.lat(),
+          lng: latLng.lng(),
+          lines: pickClusterTitles(titlesOf(members)),
+        }),
+      );
+      el.addEventListener("mouseleave", () => onClusterHover(null));
+      return new google.maps.marker.AdvancedMarkerElement({
+        position: latLng,
+        content: el,
+        zIndex: Number(google.maps.Marker.MAX_ZINDEX) + count,
+      });
+    },
+  };
 }
 
 // ピンの要素そのものにマウスイベントを付ける（title 属性や React のイベントに頼らない）。
@@ -186,33 +271,17 @@ function useHoverRef(
   return combinedRef;
 }
 
-// 選んだ（赤い）ピン。まとめず、いつも単独で出す
-function SelectedMarker({
-  page,
-  onToggle,
-  onHover,
-}: {
-  page: MapPage;
-  onToggle: (id: string) => void;
-  onHover: (id: string | null) => void;
-}) {
-  const ref = useHoverRef(null, page.id, onHover);
-  return (
-    <AdvancedMarker position={{ lat: page.lat, lng: page.lng }} zIndex={1} ref={ref} onClick={() => onToggle(page.id)}>
-      <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
-    </AdvancedMarker>
-  );
-}
-
 // ref のコールバックを固定するために 1 ピンずつ部品に分ける。
 // その場で書いた関数を ref に渡すと、描画のたびに登録し直されて再描画が止まらなくなる。
 function PageMarker({
   page,
+  selected,
   setMarkerRef,
   onToggle,
   onHover,
 }: {
   page: MapPage;
+  selected: boolean;
   setMarkerRef: (marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => void;
   onToggle: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -225,17 +294,18 @@ function PageMarker({
   return (
     <AdvancedMarker
       position={{ lat: page.lat, lng: page.lng }}
+      zIndex={selected ? 1 : undefined}
       ref={combinedRef}
       onClick={() => onToggle(page.id)}
     >
-      <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+      <Pin {...(selected ? COLOR_SELECTED : COLOR_NORMAL)} glyphColor="#ffffff" />
     </AdvancedMarker>
   );
 }
 
 // 地図の上の位置（画面の左上からの px）を、地図の動きに合わせてリアルタイムに求める。
 // 地図をパン・ズームしたり、ウインドウの大きさを変えたりするたびに計算し直す。
-function useMarkerPoints(pages: MapPage[]): Record<string, Point> {
+function useMarkerPoints(pages: { id: string; lat: number; lng: number }[]): Record<string, Point> {
   const map = useMap();
   const [points, setPoints] = useState<Record<string, Point>>({});
   const overlayRef = useRef<google.maps.OverlayView | null>(null);
@@ -283,21 +353,25 @@ function useMarkerPoints(pages: MapPage[]): Record<string, Point> {
 }
 
 // ピンにマウスを重ねたときの、地名だけのコンパクトなツールチップ
-function HoverTooltip({ pages }: { pages: MapPage[] }) {
-  const points = useMarkerPoints(pages);
+function HoverTooltip({ items }: { items: TooltipItem[] }) {
+  const points = useMarkerPoints(items);
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-      {pages.map((page) => {
-        const point = points[page.id];
+      {items.map((item) => {
+        const point = points[item.id];
         if (!point) return null;
         return (
           <div
-            key={page.id}
+            key={item.id}
             role="tooltip"
-            className="absolute max-w-64 truncate whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 shadow-lg"
+            className="absolute max-w-64 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 shadow-lg"
             style={{ left: point.x, top: point.y - PIN_HEAD_OFFSET - 14, transform: "translate(-50%, -100%)" }}
           >
-            {page.title}
+            {item.lines.map((line) => (
+              <div key={line} className="truncate">
+                {line}
+              </div>
+            ))}
           </div>
         );
       })}
