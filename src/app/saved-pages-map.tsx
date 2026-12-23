@@ -5,6 +5,7 @@ import { AdvancedMarker, APIProvider, Map, Pin, useMap } from "@vis.gl/react-goo
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pickClusterTitles } from "@/lib/cluster-titles";
+import { easeInOut, fitRect, latLngToWorld, viewAt, worldToLatLng, zoomOfWidth, type View } from "@/lib/cluster-zoom";
 import { placePath } from "@/lib/place-path";
 import {
   FADE_MS,
@@ -135,10 +136,34 @@ function ClusteredMarkers({
 
   const clusterer = useMemo(
     // titlesOf は ref を読むが、読むのはクラスターにマウスを重ねたとき（描画中ではない）
-    // eslint-disable-next-line react-hooks/refs
-    () => (map ? new MarkerClusterer({ map, renderer: createClusterRenderer(titlesOf, onClusterHover) }) : null),
+    () =>
+      map
+        ? new MarkerClusterer({
+            map,
+            // eslint-disable-next-line react-hooks/refs
+            renderer: createClusterRenderer(titlesOf, onClusterHover),
+            onClusterClick: (_event, cluster, m) => {
+              if (!cluster.bounds) return;
+              startZoomAnim(m, cluster.bounds);
+            },
+          })
+        : null,
     [map, titlesOf, onClusterHover],
   );
+
+  // 動かしている最中に人が地図を触ったら、アニメを止める
+  useEffect(() => {
+    if (!map) return;
+    const stop = cancelZoomAnim;
+    const ls = [map.addListener("dragstart", stop)];
+    const div = map.getDiv();
+    div.addEventListener("wheel", stop, { passive: true });
+    return () => {
+      ls.forEach((l) => l.remove());
+      div.removeEventListener("wheel", stop);
+      cancelZoomAnim();
+    };
+  }, [map]);
 
   // 地図が動いてクラスターが作り直されると mouseleave が来ないことがあるので、ツールチップを消す
   useEffect(() => {
@@ -200,6 +225,63 @@ function ClusteredMarkers({
       ))}
     </>
   );
+}
+
+// 動いている最中のズームのアニメ（画面に地図は 1 つだけなので、モジュールで持つ）
+let zoomAnim: { cancel: () => void } | null = null;
+function cancelZoomAnim() {
+  zoomAnim?.cancel();
+  zoomAnim = null;
+}
+
+function startZoomAnim(map: google.maps.Map, bounds: google.maps.LatLngBounds) {
+  cancelZoomAnim();
+  zoomAnim = animateToBounds(map, bounds);
+}
+
+const ZOOM_DURATION_MS = 800;
+const ZOOM_MAX = 17;
+const ZOOM_PADDING_PX = 48;
+
+// クラスターのピンが全部入る範囲まで、なめらかにズームする。計算の考え方は src/lib/cluster-zoom.ts。
+// 「視差効果を減らす」設定のときは、アニメなしで fitBounds する。
+function animateToBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds): { cancel: () => void } {
+  const none = { cancel: () => {} };
+  const div = map.getDiv();
+  const viewport = { width: div.clientWidth, height: div.clientHeight };
+  const current = map.getBounds();
+  if (
+    !current ||
+    viewport.width === 0 ||
+    viewport.height === 0 ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    map.fitBounds(bounds, ZOOM_PADDING_PX);
+    return none;
+  }
+
+  // 今の表示範囲（四隅のうち左上と右下）を世界の平面の位置にする
+  const nw = latLngToWorld(current.getNorthEast().lat(), current.getSouthWest().lng());
+  const se = latLngToWorld(current.getSouthWest().lat(), current.getNorthEast().lng());
+  const from: View = { cx: (nw.x + se.x) / 2, cy: (nw.y + se.y) / 2, w: se.x - nw.x };
+  if (!(from.w > 0)) {
+    map.fitBounds(bounds, ZOOM_PADDING_PX);
+    return none;
+  }
+  const bn = latLngToWorld(bounds.getNorthEast().lat(), bounds.getSouthWest().lng());
+  const bs = latLngToWorld(bounds.getSouthWest().lat(), bounds.getNorthEast().lng());
+  const to = fitRect({ west: bn.x, east: bs.x, north: bn.y, south: bs.y }, viewport, ZOOM_PADDING_PX, ZOOM_MAX);
+
+  let frame = 0;
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min((now - start) / ZOOM_DURATION_MS, 1);
+    const v = viewAt(from, to, easeInOut(t));
+    map.moveCamera({ center: worldToLatLng(v.cx, v.cy), zoom: zoomOfWidth(v.w, viewport.width) });
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return { cancel: () => cancelAnimationFrame(frame) };
 }
 
 // クラスターの描画。標準の見た目だと「Cluster of N markers」という小さな標準ツールチップが出るので、
