@@ -2,8 +2,9 @@
 
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type ToolCallRecord } from "@/lib/chat-protocol";
-import { createBrowserRecognizer, createBrowserSpeaker, isBrowserVoiceSupported } from "@/lib/voice/browser";
+import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
+import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
@@ -19,6 +20,8 @@ import { useSelectedPlaces } from "./selected-places";
 //
 // 地図で選んでいる地点（段階 4）は、話しかけるたびに一緒に送り、会話の話題にする。
 // 読み上げる文に地図のピンの地名があれば、言う 0.5 秒前から言い終えた 2 秒後まで、そのピンを目立たせる。
+//
+// 読み上げは Google の声（Chirp 3: HD、段階 3）。音声を受け取れなかった文は飛ばして、知らせる。
 
 type Status = "idle" | "waiting" | "tool";
 type Source = "voice" | "text";
@@ -271,12 +274,17 @@ export function ChatPanel() {
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
   const onVoiceStopped = useEffectEvent(() => clearHighlights());
+  const onSpeakError = useEffectEvent(() => setError("読み上げの音声を受け取れなかった文がありました（文字は上に出ています）"));
 
   // マイクのオン・オフ。パネルを開いている間だけ動かす
   useEffect(() => {
     voiceOnRef.current = open && voiceOn;
     if (!open || !voiceOn || !voiceSupported) return;
-    speakerRef.current ??= createBrowserSpeaker();
+    speakerRef.current ??= createGoogleSpeaker({
+      fetchAudio: fetchTtsAudio,
+      createPlayer: createAudioElementPlayer,
+      onError: () => onSpeakError(),
+    });
     const recognizer = createBrowserRecognizer({
       onInterim: (text) => onInterim(text),
       onFinal: (text) => onFinal(text),
@@ -370,6 +378,7 @@ export function ChatPanel() {
                   {voiceOn ? "マイク オン" : "マイク オフ"}
                 </button>
               )}
+
               <button
                 type="button"
                 onClick={reset}

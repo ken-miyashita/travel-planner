@@ -1,8 +1,9 @@
-// ブラウザ標準の音声認識（Web Speech API の SpeechRecognition）と読み上げ（speechSynthesis）。
+// ブラウザ標準の音声認識（Web Speech API の SpeechRecognition）。
+// 読み上げは Google の声（google.ts）だけを使う（段階 3 で、ブラウザの声より明らかに自然だったため）。
 // 日本語は Chrome が安定しているので、まずはパソコンの Chrome だけを対象にする。
 // ブラウザの中でしか動かないので、Client Component から呼ぶ。
 
-import type { Recognizer, RecognizerHandlers, Speaker } from "./types";
+import type { Recognizer, RecognizerHandlers } from "./types";
 
 // SpeechRecognition は TypeScript の型にないブラウザもあるので、使う分だけ書く
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } };
@@ -32,7 +33,7 @@ function recognitionConstructor(): SpeechRecognitionConstructor | null {
 }
 
 export function isBrowserVoiceSupported() {
-  return recognitionConstructor() !== null && typeof window !== "undefined" && "speechSynthesis" in window;
+  return recognitionConstructor() !== null && typeof Audio !== "undefined";
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -96,57 +97,6 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognize
       window.clearTimeout(restartTimer);
       recognition?.abort();
       recognition = null;
-    },
-  };
-}
-
-// 日本語の声を選ぶ。Chrome の「Google 日本語」は自然に聞こえるので、あれば使う
-function pickVoice(): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-").startsWith("ja"));
-  return voices.find((v) => v.name.includes("Google")) ?? voices[0] ?? null;
-}
-
-export function createBrowserSpeaker(): Speaker {
-  const synth = window.speechSynthesis;
-  let pending = 0;
-  let generation = 0; // cancel() の前に積んだ文の終わりの知らせを数えないため
-  let lastEndedAt = 0;
-  let voice = pickVoice();
-  // 声の一覧は、あとから読み込まれることがある
-  synth.addEventListener("voiceschanged", () => {
-    voice = pickVoice();
-  });
-
-  return {
-    speak(text, hooks) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "ja-JP";
-      if (voice) u.voice = voice;
-      u.rate = 1.1;
-      const gen = generation;
-      const done = () => {
-        if (gen === generation) pending = Math.max(0, pending - 1);
-        lastEndedAt = Date.now();
-      };
-      u.onstart = () => {
-        if (gen === generation) hooks?.onStart?.();
-      };
-      u.onend = () => {
-        done();
-        if (gen === generation) hooks?.onEnd?.();
-      };
-      u.onerror = done;
-      pending += 1;
-      synth.speak(u);
-    },
-    cancel() {
-      generation += 1;
-      pending = 0;
-      lastEndedAt = Date.now();
-      synth.cancel();
-    },
-    isSpeaking(withinMs = 0) {
-      return pending > 0 || synth.speaking || Date.now() - lastEndedAt < withinMs;
     },
   };
 }
