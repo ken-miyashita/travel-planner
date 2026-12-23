@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
+// ログインしていなくても開ける画面（ログインと、パスワードを忘れたときの再設定）
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/auth/confirm"]);
+
 // リクエストのたびに Supabase のログイン状態（cookie）を更新し、
 // ログインしていなければ /login に送る（/api を除く）。本当の権限チェックはページとサーバー関数、データベース側で行う。
 export async function proxy(request: NextRequest) {
@@ -31,7 +34,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const loggedIn = Boolean(data?.claims);
 
-  if (!loggedIn && request.nextUrl.pathname !== "/login") {
+  if (!loggedIn && !PUBLIC_PATHS.has(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

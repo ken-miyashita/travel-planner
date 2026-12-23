@@ -25,14 +25,22 @@ export default function Home() {
           一覧
         </Link>
       </div>
-      <form action={signOut} className="absolute top-4 right-4 z-20">
-        <button
-          type="submit"
+      <div className="absolute top-4 right-4 z-20 flex gap-2">
+        <Link
+          href="/settings/password"
           className="rounded-full bg-white/90 px-3 py-1.5 text-xs text-zinc-700 shadow dark:bg-zinc-900/90 dark:text-zinc-300"
         >
-          ログアウト
-        </button>
-      </form>
+          パスワード変更
+        </Link>
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="rounded-full bg-white/90 px-3 py-1.5 text-xs text-zinc-700 shadow dark:bg-zinc-900/90 dark:text-zinc-300"
+          >
+            ログアウト
+          </button>
+        </form>
+      </div>
     </main>
   );
 }
