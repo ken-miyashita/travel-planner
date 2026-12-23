@@ -1,0 +1,48 @@
+import { isAiConfigured, runChat } from "@/lib/ai";
+import { encodeChatEvent, parseChatRequest, type ChatEvent } from "@/lib/chat-protocol";
+import { createChatTools } from "@/lib/chat-tools";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
+
+// チャットパネルからの会話。返答は NDJSON（1 行 1 つの JSON）で少しずつ返す。
+//
+// 画面から同じサイトに fetch するので、ログインは cookie のセッションで確かめる。
+// requireUser() は未ログインなら /login に転送するが、fetch には転送ではなく 401 を返したいので、
+// ここでは自分で確かめる。/api/* は proxy.ts のログイン転送の対象外。
+export async function POST(request: Request) {
+  if (!getSupabaseEnv()) return Response.json({ error: "サーバーの Supabase 設定がありません" }, { status: 500 });
+  if (!isAiConfigured()) return Response.json({ error: "AI の設定（ANTHROPIC_API_KEY）がありません" }, { status: 503 });
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return Response.json({ error: "ログインしていません" }, { status: 401 });
+
+  const messages = parseChatRequest(await request.json().catch(() => null));
+  if (!messages) return Response.json({ error: "会話の形が正しくありません" }, { status: 400 });
+
+  const tools = createChatTools(supabase);
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ChatEvent) => controller.enqueue(encoder.encode(encodeChatEvent(event)));
+      try {
+        const { refused } = await runChat(tools, messages, send);
+        if (refused) send({ type: "error", message: "この質問には答えられませんでした" });
+        send({ type: "done" });
+      } catch (e) {
+        console.error("チャットに失敗", e);
+        send({ type: "error", message: "返答を作れませんでした。少し待ってからもう一度話しかけてください" });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}

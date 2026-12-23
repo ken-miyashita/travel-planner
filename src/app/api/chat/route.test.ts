@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runChat } from "@/lib/ai";
+import { readChatEvents, type ChatEvent } from "@/lib/chat-protocol";
+import { createChatTools } from "@/lib/chat-tools";
+import { createClient } from "@/lib/supabase/server";
+import { POST } from "./route";
+
+vi.mock("@/lib/ai", () => ({ isAiConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY), runChat: vi.fn() }));
+vi.mock("@/lib/chat-tools", () => ({ createChatTools: vi.fn(() => ["tools"]) }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+
+const getUser = vi.fn();
+const fakeClient = { auth: { getUser } };
+
+const conversation = { messages: [{ role: "user", content: "京都で保存した場所は？" }] };
+
+function request(body: unknown) {
+  return new Request("https://app.example.com/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+async function events(res: Response) {
+  const out: ChatEvent[] = [];
+  for await (const e of readChatEvents(res.body!)) out.push(e);
+  return out;
+}
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://test.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.mocked(createClient).mockResolvedValue(fakeClient as never);
+  getUser.mockReset().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+  vi.mocked(runChat).mockReset();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("POST /api/chat", () => {
+  it("Supabase の設定がなければ 500 で、AI も呼ばない", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+
+    const res = await POST(request(conversation));
+
+    expect(res.status).toBe(500);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it("AI のキーがなければ 503", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+
+    const res = await POST(request(conversation));
+
+    expect(res.status).toBe(503);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it("ログインしていなければ 401 で、データも AI も使わない", async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: { message: "no session" } });
+
+    const res = await POST(request(conversation));
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "ログインしていません" });
+    expect(createChatTools).not.toHaveBeenCalled();
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["JSON でない", "{"],
+    ["会話の形が正しくない", { messages: [{ role: "assistant", content: "a" }] }],
+  ])("%s なら 400", async (_, body) => {
+    const res = await POST(request(body));
+
+    expect(res.status).toBe(400);
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it("ログイン中の本人の Supabase でツールを作り、返答を NDJSON で少しずつ返す", async () => {
+    vi.mocked(runChat).mockImplementation(async (_tools, _messages, emit) => {
+      emit({ type: "tool", name: "search_pages" });
+      emit({ type: "text", text: "清水寺と" });
+      emit({ type: "text", text: "金閣寺です。" });
+      return { refused: false };
+    });
+
+    const res = await POST(request(conversation));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson");
+    expect(await events(res)).toEqual([
+      { type: "tool", name: "search_pages" },
+      { type: "text", text: "清水寺と" },
+      { type: "text", text: "金閣寺です。" },
+      { type: "done" },
+    ]);
+    expect(createChatTools).toHaveBeenCalledWith(fakeClient);
+    expect(runChat).toHaveBeenCalledWith(["tools"], conversation.messages, expect.any(Function));
+  });
+
+  it("AI が答えを断ったら、error を送ってから終える", async () => {
+    vi.mocked(runChat).mockResolvedValue({ refused: true });
+
+    const res = await POST(request(conversation));
+
+    expect(await events(res)).toEqual([
+      { type: "error", message: "この質問には答えられませんでした" },
+      { type: "done" },
+    ]);
+  });
+
+  it("途中で失敗したら、それまでの返答のあとに error を送り、中身（例外の文言）は出さない", async () => {
+    vi.mocked(runChat).mockImplementation(async (_tools, _messages, emit) => {
+      emit({ type: "text", text: "調べますね。" });
+      throw new Error("secret internal detail");
+    });
+
+    const res = await POST(request(conversation));
+    const out = await events(res);
+
+    expect(out[0]).toEqual({ type: "text", text: "調べますね。" });
+    expect(out[1]).toMatchObject({ type: "error" });
+    expect(JSON.stringify(out)).not.toContain("secret internal detail");
+  });
+});
