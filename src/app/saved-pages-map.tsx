@@ -30,6 +30,9 @@ const COLUMN_WIDTH = 288;
 // ピンの先端から、吹き出し線を結ぶピンの頭までの高さ
 const PIN_HEAD_OFFSET = 28;
 
+// ツールチップが近くのピンに隠れないように、高めにする
+const HOVER_Z_INDEX = 1000;
+
 const COLOR_NORMAL = { background: "#f9a8d4", borderColor: "#f472b6" }; // 薄いピンク
 const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
@@ -136,11 +139,12 @@ function ClusteredMarkers({
           <AdvancedMarker
             key={`selected-${page.id}`}
             position={{ lat: page.lat, lng: page.lng }}
-            title={page.title}
-            zIndex={1}
+            zIndex={HOVER_Z_INDEX - 1}
             onClick={() => onToggle(page.id)}
           >
-            <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
+            <HoverTip title={page.title}>
+              <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
+            </HoverTip>
           </AdvancedMarker>
         ) : (
           <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} />
@@ -166,14 +170,35 @@ function PageMarker({
     [setMarkerRef, page.id],
   );
   return (
-    <AdvancedMarker
-      position={{ lat: page.lat, lng: page.lng }}
-      title={page.title}
-      ref={ref}
-      onClick={() => onToggle(page.id)}
-    >
-      <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+    <AdvancedMarker position={{ lat: page.lat, lng: page.lng }} ref={ref} onClick={() => onToggle(page.id)}>
+      <HoverTip title={page.title}>
+        <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+      </HoverTip>
     </AdvancedMarker>
+  );
+}
+
+// マウスを重ねると、地名だけのコンパクトなツールチップをピンの上に出す。
+// ブラウザ標準の title 属性は、Advanced Marker では出ないことがあるので使わない。
+function HoverTip({ title, children }: { title: string; children: React.ReactNode }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {children}
+      {hovered && (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-1/2 mb-1 max-w-64 -translate-x-1/2 truncate whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-2 py-1 text-sm font-medium text-zinc-900 shadow-lg"
+          style={{ zIndex: HOVER_Z_INDEX }}
+        >
+          {title}
+        </div>
+      )}
+    </div>
   );
 }
 
