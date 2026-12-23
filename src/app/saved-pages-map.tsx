@@ -136,11 +136,12 @@ function ClusteredMarkers({
           <AdvancedMarker
             key={`selected-${page.id}`}
             position={{ lat: page.lat, lng: page.lng }}
-            title={page.title}
             zIndex={1}
             onClick={() => onToggle(page.id)}
           >
-            <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
+            <HoverLabel title={page.title}>
+              <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
+            </HoverLabel>
           </AdvancedMarker>
         ) : (
           <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} />
@@ -166,14 +167,35 @@ function PageMarker({
     [setMarkerRef, page.id],
   );
   return (
-    <AdvancedMarker
-      position={{ lat: page.lat, lng: page.lng }}
-      title={page.title}
-      ref={ref}
-      onClick={() => onToggle(page.id)}
-    >
-      <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+    <AdvancedMarker position={{ lat: page.lat, lng: page.lng }} ref={ref} onClick={() => onToggle(page.id)}>
+      <HoverLabel title={page.title}>
+        <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
+      </HoverLabel>
     </AdvancedMarker>
+  );
+}
+
+// ピンにマウスを重ねたとき、地名だけをコンパクトなツールチップで出す。
+// ピンの中身として描くので、地図の動きにもそのまま追従する。
+function HoverLabel({ title, children }: { title: string; children: React.ReactNode }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <div
+      className="relative"
+      aria-label={title}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {children}
+      {hovered && (
+        <div
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 max-w-56 -translate-x-1/2 truncate rounded-lg border border-zinc-200 bg-white px-2 py-1 text-sm font-bold whitespace-nowrap text-zinc-900 shadow-lg"
+        >
+          {title}
+        </div>
+      )}
+    </div>
   );
 }
 
