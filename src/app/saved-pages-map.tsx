@@ -464,7 +464,7 @@ function HoverTooltip({ items }: { items: TooltipItem[] }) {
           <div
             key={item.id}
             role="tooltip"
-            className="absolute max-w-64 whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 shadow-lg"
+            className="absolute max-w-64 whitespace-nowrap rounded-lg border border-zinc-300 bg-zinc-200 px-3 py-1.5 text-sm font-bold text-zinc-900 shadow-lg"
             style={{ left: point.x, top: point.y - PIN_HEAD_OFFSET - 14, transform: "translate(-50%, -100%)" }}
           >
             {item.lines.map((line) => (
@@ -701,7 +701,7 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
           const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
           return (
             <g key={row.item.id} opacity={a.opacity}>
-              <polygon points={`${baseX},${cy - 7} ${baseX},${cy + 7} ${tip}`} fill="#ffffff" />
+              <polygon points={`${baseX},${cy - 7} ${baseX},${cy + 7} ${tip}`} fill="#e4e4e7" />
               {/* 縁取りは斜めの 2 辺だけ。カードと接する辺には付けない */}
               <polyline
                 points={`${edgeX},${cy - 7} ${tip} ${edgeX},${cy + 7}`}
@@ -759,7 +759,7 @@ function PopupCard({
 }) {
   return (
     <div
-      className={`absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-lg ${
+      className={`absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-300 bg-zinc-200 p-3 text-sm text-zinc-900 shadow-lg ${
         interactive ? "pointer-events-auto" : "pointer-events-none"
       }`}
       style={{ top, height, opacity }}
