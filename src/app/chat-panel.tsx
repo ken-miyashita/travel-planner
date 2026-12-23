@@ -51,7 +51,8 @@ export function ChatPanel() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true); // マイク（デフォルトはオン。パネルを閉じても覚えておく）
+  const [speakerOn, setSpeakerOn] = useState(true); // 読み上げ（デフォルトはオン）
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
 
@@ -77,7 +78,7 @@ export function ChatPanel() {
   const lastSpokenRef = useRef(""); // 直近の返答で読み上げた文（読み上げ声を見分けるため）
   const recognizerRef = useRef<Recognizer | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
-  const voiceOnRef = useRef(false);
+  const speakerEnabledRef = useRef(false); // パネルが開いていて、スピーカーがオン
   const charsPerSecRef = useRef(DEFAULT_CHARS_PER_SEC); // 読み上げの速さの見積もり
   const highlightTimersRef = useRef<number[]>([]);
   const highlightCountsRef = useRef(new Map<string, number>()); // 同じ地名の期間が重なっても数えて外す
@@ -117,7 +118,7 @@ export function ChatPanel() {
   }
 
   function speak(text: string) {
-    if (!voiceOnRef.current || !speakerRef.current) return;
+    if (!speakerEnabledRef.current || !speakerRef.current) return;
     let startedAt = 0;
     speakerRef.current.speak(text, {
       onStart: () => {
@@ -276,15 +277,24 @@ export function ChatPanel() {
   const onVoiceStopped = useEffectEvent(() => clearHighlights());
   const onSpeakError = useEffectEvent(() => setError("読み上げの音声を受け取れなかった文がありました（文字は上に出ています）"));
 
-  // マイクのオン・オフ。パネルを開いている間だけ動かす
+  // スピーカーのオン・オフ。パネルを開いている間だけ読み上げる
   useEffect(() => {
-    voiceOnRef.current = open && voiceOn;
-    if (!open || !voiceOn || !voiceSupported) return;
+    speakerEnabledRef.current = open && speakerOn;
+    if (!open || !speakerOn) return;
     speakerRef.current ??= createGoogleSpeaker({
       fetchAudio: fetchTtsAudio,
       createPlayer: createAudioElementPlayer,
       onError: () => onSpeakError(),
     });
+    return () => {
+      speakerRef.current?.cancel();
+      onVoiceStopped();
+    };
+  }, [open, speakerOn]);
+
+  // マイクのオン・オフ。パネルを開いている間だけ動かす
+  useEffect(() => {
+    if (!open || !voiceOn || !voiceSupported) return;
     const recognizer = createBrowserRecognizer({
       onInterim: (text) => onInterim(text),
       onFinal: (text) => onFinal(text),
@@ -299,8 +309,6 @@ export function ChatPanel() {
       window.clearTimeout(endTimerRef.current);
       utteranceRef.current = "";
       interimRef.current = "";
-      speakerRef.current?.cancel();
-      onVoiceStopped();
       setListening(false);
       setHeard("");
     };
@@ -314,7 +322,6 @@ export function ChatPanel() {
       setOpen(false);
     } else {
       setOpen(true);
-      setVoiceOn(voiceSupported); // 開いたら、そのまま話しかけられるようにする
     }
   }
 
@@ -347,51 +354,76 @@ export function ChatPanel() {
         type="button"
         onClick={toggleOpen}
         aria-expanded={open}
-        className="rounded-full bg-white/90 px-5 py-2 text-sm font-medium text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
+        className="fixed top-4 right-4 z-40 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg"
       >
-        AI と話す
+        AI チャット
       </button>
 
-      {open && (
+      {/* 閉じている間も置いておき、フェードイン・フェードアウトで出入りさせる。下端は Google マップの操作ボタンに重ならない位置 */}
+      {(
         <aside
           aria-label="AI との会話"
-          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white text-zinc-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+          aria-hidden={!open}
+          inert={!open}
+          className={`fixed top-20 right-4 bottom-[175px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-900 shadow-2xl transition-opacity duration-300 ease-in-out dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 ${
+            open ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
         >
           <header className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-            <h2 className="text-sm font-bold">AI と話す</h2>
+            <h2 className="text-sm font-bold">AI チャット</h2>
             <div className="flex items-center gap-2">
               {voiceSupported && (
-                <button
-                  type="button"
-                  onClick={() => setVoiceOn((v) => !v)}
-                  aria-pressed={voiceOn}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ${
-                    voiceOn
-                      ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
-                      : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className={`h-2 w-2 rounded-full ${listening ? "animate-pulse bg-red-600" : voiceOn ? "bg-red-300" : "bg-zinc-400"}`}
-                  />
-                  {voiceOn ? "マイク オン" : "マイク オフ"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceOn((v) => !v)}
+                    aria-pressed={voiceOn}
+                    aria-label={voiceOn ? "マイク オン" : "マイク オフ"}
+                    title={voiceOn ? "マイク オン" : "マイク オフ"}
+                    className={`relative flex h-7 w-7 items-center justify-center rounded-full ${
+                      voiceOn
+                        ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+                        : "text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                      {!voiceOn && <path d="M4 4l16 16" />}
+                    </svg>
+                    {listening && <span aria-hidden className="absolute top-0.5 right-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-red-600" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSpeakerOn((v) => !v)}
+                    aria-pressed={speakerOn}
+                    aria-label={speakerOn ? "スピーカー オン" : "スピーカー オフ"}
+                    title={speakerOn ? "スピーカー オン" : "スピーカー オフ"}
+                    className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                      speakerOn
+                        ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+                        : "text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M4 9v6h4l5 4V5L8 9H4z" />
+                      {speakerOn ? <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" /> : <path d="M17 9l5 6M22 9l-5 6" />}
+                    </svg>
+                  </button>
+                </>
               )}
 
               <button
                 type="button"
                 onClick={reset}
-                className="rounded-full px-3 py-1 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                aria-label="最初から"
+                title="最初から"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
-                最初から
-              </button>
-              <button
-                type="button"
-                onClick={toggleOpen}
-                className="rounded-full px-3 py-1 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              >
-                閉じる
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M3 12a9 9 0 1 0 3-6.7" />
+                  <path d="M3 4v5h5" />
+                </svg>
               </button>
             </div>
           </header>
@@ -421,8 +453,8 @@ export function ChatPanel() {
             {messages.length === 0 && !turn && !heard && (
               <p className="text-zinc-500">
                 {selectedPlaces.length > 0
-                  ? `${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
-                  : `保存した場所について${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
+                  ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
+                  : `保存した場所について${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
               </p>
             )}
             {!voiceSupported && (
@@ -447,7 +479,7 @@ export function ChatPanel() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               rows={2}
-              placeholder={voiceOn ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
+              placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
               className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
             />
             {busy ? (
