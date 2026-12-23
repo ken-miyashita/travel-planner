@@ -12,6 +12,7 @@ vi.mock("@/lib/auth", () => ({ requireUser: vi.fn() }));
 
 const getClaims = vi.fn();
 const updateUser = vi.fn();
+const signOut = vi.fn();
 const now = () => Math.floor(Date.now() / 1000);
 
 function form(password: string, confirm = password) {
@@ -27,19 +28,30 @@ function claimsWith(method: string, ageSeconds = 60) {
 
 beforeEach(() => {
   vi.mocked(requireUser).mockResolvedValue({
-    supabase: { auth: { getClaims, updateUser } },
+    supabase: { auth: { getClaims, updateUser, signOut } },
     user: { id: "user-1" },
   } as never);
   getClaims.mockReset().mockResolvedValue(claimsWith("otp"));
   updateUser.mockReset().mockResolvedValue({ data: {}, error: null });
+  signOut.mockReset().mockResolvedValue({ error: null });
 });
 
 describe("resetPassword", () => {
-  it("メールのリンクから入ったばかりなら、パスワードを変えて地図に戻る", async () => {
+  it("メールのリンクから入ったばかりなら、パスワードを変え、そのセッションを消してログイン画面に送る", async () => {
     await expect(resetPassword({}, form("newpass123"))).rejects.toThrow("NEXT_REDIRECT");
 
     expect(updateUser).toHaveBeenCalledWith({ password: "newpass123" });
-    expect(redirect).toHaveBeenCalledWith("/");
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(updateUser.mock.invocationCallOrder[0]).toBeLessThan(signOut.mock.invocationCallOrder[0]);
+    expect(redirect).toHaveBeenCalledWith("/login?reset=1");
+  });
+
+  it("パスワードを変えられなかったときは、セッションを消さない", async () => {
+    updateUser.mockResolvedValue({ data: {}, error: { code: "unexpected_failure", message: "x" } });
+
+    await resetPassword({}, form("newpass123"));
+
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it("パスワードでログインしたセッションでは変えない", async () => {

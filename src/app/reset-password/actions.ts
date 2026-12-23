@@ -6,7 +6,7 @@ import { hasRecentRecoverySession, validateNewPassword } from "@/lib/password";
 
 export type ResetPasswordState = { error?: string };
 
-// 再設定メールのリンクで入ったセッションで、新しいパスワードを決める。
+// 再設定メールのリンクで入ったセッションで、新しいパスワードを決める。決めたらログインし直してもらう。
 export async function resetPassword(
   _prev: ResetPasswordState,
   formData: FormData,
@@ -32,5 +32,9 @@ export async function resetPassword(
     return { error: "パスワードを変えられませんでした。時間をおいてもう一度試してください" };
   }
 
-  redirect("/");
+  // メールのリンクから入ったセッションは、再設定に使ったらすぐ消す。
+  // 残しておくと、1 時間のあいだ今のパスワードなしで変えられる状態が続くため。
+  // scope: "local" で、このブラウザのセッションだけを消す（Chrome 拡張などのログインは残る）
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login?reset=1");
 }
