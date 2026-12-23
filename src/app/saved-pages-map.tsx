@@ -5,6 +5,14 @@ import { AdvancedMarker, APIProvider, Map, Pin, useMap } from "@vis.gl/react-goo
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { placePath } from "@/lib/place-path";
+import {
+  FADE_MS,
+  MOVE_MS,
+  RESIZE_SETTLE_MS,
+  easeToward,
+  withExiting,
+  type ExitingItem,
+} from "@/lib/popup-animation";
 import { POPUP_GAP, clampScroll, layoutPopups, sortByY } from "@/lib/popup-layout";
 
 // 地図の 1 ピン = 1 つの場所（同じ地名で保存したページをまとめたもの）
@@ -226,12 +234,90 @@ function useMarkerPoints(pages: MapPage[]): Record<string, Point> {
   return points;
 }
 
-// 左に並べるポップアップ列と、ピンとの間の吹き出し線
+type Anim = { top: number; height: number; opacity: number };
+
+// 目標の値へなめらかに近づけた「いま見せる値」を返す。値が変わるたびに少しずつ動かす（requestAnimationFrame）。
+// 新しく現れたものは、目標の位置・大きさで透明から始める（位置はスライドさせない）。
+function useAnimated(targets: Record<string, Anim>): Record<string, Anim> {
+  const [display, setDisplay] = useState<Record<string, Anim>>({});
+  const curRef = useRef<Record<string, Anim>>({});
+  const targetsRef = useRef(targets);
+  const rafRef = useRef<number | null>(null);
+  const lastRef = useRef(0);
+
+  useEffect(() => {
+    targetsRef.current = targets;
+    if (rafRef.current !== null) return;
+
+    const tick = (now: number) => {
+      const dt = lastRef.current ? Math.min(now - lastRef.current, 64) : 16;
+      lastRef.current = now;
+      const cur = curRef.current;
+      const goal = targetsRef.current;
+      const next: Record<string, Anim> = {};
+      let changed = false;
+      for (const id of Object.keys(goal)) {
+        const t = goal[id];
+        const c = cur[id] ?? { top: t.top, height: t.height, opacity: 0 };
+        const n = {
+          top: easeToward(c.top, t.top, dt),
+          height: easeToward(c.height, t.height, dt),
+          opacity: easeToward(c.opacity, t.opacity, dt, 0.01),
+        };
+        if (!cur[id] || n.top !== c.top || n.height !== c.height || n.opacity !== c.opacity) changed = true;
+        next[id] = n;
+      }
+      if (Object.keys(cur).length !== Object.keys(next).length) changed = true;
+      curRef.current = next;
+      if (changed) {
+        setDisplay(next);
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        rafRef.current = null;
+        lastRef.current = 0;
+      }
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  });
+
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    },
+    [],
+  );
+
+  // 動きがまだ始まっていないもの（追加の直後）は、目標の位置で透明にしておく
+  const result: Record<string, Anim> = {};
+  for (const id of Object.keys(targets)) {
+    result[id] = display[id] ?? { ...targets[id], opacity: 0 };
+  }
+  return result;
+}
+
+// 左に並べるポップアップ列と、ピンとの間の吹き出し線。
+// 増えるとき: まず既存のものが動いて場所をあけ、そこへ新しいものがフェードインする。
+// 減るとき: まずフェードアウトし、そのあとで残りが詰める。
+// ウインドウの大きさが変わったとき: 大きさが落ち着いてから新しいレイアウトへなめらかに動く。
 function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: string) => void }) {
-  const points = useMarkerPoints(selected);
   const rootRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [layoutHeight, setLayoutHeight] = useState(0);
   const [scroll, setScroll] = useState(0);
+  // 消えている途中のもの（フェードアウトが終わるまで場所をあけておく）
+  const [exiting, setExiting] = useState<Record<string, ExitingItem<MapPage>>>({});
+  // 場所をあけ終わって、見せてよくなったもの
+  const [shown, setShown] = useState<string[]>([]);
+  const prevRef = useRef<MapPage[]>([]);
+  const timers = useRef<{ enter: Record<string, number>; exit: Record<string, number> }>({ enter: {}, exit: {} });
+
+  // 消えている途中のピンにも吹き出し線がつながっているので、位置を追い続ける
+  const tracked = useMemo(
+    () => [...selected, ...Object.values(exiting).map((e) => e.item).filter((p) => !selected.some((s) => s.id === p.id))],
+    [selected, exiting],
+  );
+  const points = useMarkerPoints(tracked);
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -243,54 +329,132 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
     return () => observer.disconnect();
   }, []);
 
+  // ウインドウの大きさが変わっている間は動かさず、落ち着いてから新しい高さでレイアウトする（最初だけすぐ）
+  useEffect(() => {
+    if (size.height === layoutHeight) return;
+    const timer = window.setTimeout(() => setLayoutHeight(size.height), layoutHeight === 0 ? 0 : RESIZE_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [size.height, layoutHeight]);
+
   // 地図の上にあるピンのポップアップほど上に並べる。吹き出しがほとんど交差しない
   const ordered = useMemo(() => sortByY(selected, (id) => points[id]?.y), [selected, points]);
 
-  const available = Math.max(0, size.height - COLUMN_TOP - COLUMN_BOTTOM);
-  const layout = layoutPopups(ordered.length, available);
+  // 増えた・減ったものを見つけて、アニメーションの段取りを進める
+  useEffect(() => {
+    const t = timers.current;
+    const prev = prevRef.current;
+    const nowIds = new Set(ordered.map((p) => p.id));
+    const prevIds = new Set(prev.map((p) => p.id));
+    prevRef.current = ordered;
+
+    const removed = prev.map((item, index) => ({ item, index })).filter(({ item }) => !nowIds.has(item.id));
+    const added = ordered.filter((p) => !prevIds.has(p.id));
+
+    for (const { item, index } of removed) {
+      window.clearTimeout(t.enter[item.id]);
+      delete t.enter[item.id];
+      setShown((s) => s.filter((id) => id !== item.id));
+      setExiting((e) => ({ ...e, [item.id]: { item, index } }));
+      // フェードアウトが終わったら、列から外して残りを詰める
+      t.exit[item.id] = window.setTimeout(() => {
+        delete t.exit[item.id];
+        setExiting((e) => {
+          const rest = { ...e };
+          delete rest[item.id];
+          return rest;
+        });
+      }, FADE_MS);
+    }
+    for (const page of added) {
+      if (t.exit[page.id] !== undefined) {
+        // フェードアウトの途中で選び直された。そのまま戻す
+        window.clearTimeout(t.exit[page.id]);
+        delete t.exit[page.id];
+        setExiting((e) => {
+          const rest = { ...e };
+          delete rest[page.id];
+          return rest;
+        });
+        setShown((s) => [...s, page.id]);
+      } else {
+        // まず場所をあけて、動き終わるころにフェードインさせる
+        t.enter[page.id] = window.setTimeout(() => {
+          delete t.enter[page.id];
+          setShown((s) => (s.includes(page.id) ? s : [...s, page.id]));
+        }, MOVE_MS);
+      }
+    }
+  }, [ordered]);
+
+  useEffect(() => {
+    const t = timers.current;
+    return () => {
+      Object.values(t.enter).forEach((id) => window.clearTimeout(id));
+      Object.values(t.exit).forEach((id) => window.clearTimeout(id));
+      t.enter = {};
+      t.exit = {};
+    };
+  }, []);
+
+  const rows = useMemo(() => withExiting(ordered, Object.values(exiting)), [ordered, exiting]);
+
+  const available = Math.max(0, layoutHeight - COLUMN_TOP - COLUMN_BOTTOM);
+  const layout = layoutPopups(rows.length, available);
   const offset = clampScroll(scroll, layout.maxScroll);
   const step = layout.height + POPUP_GAP;
   const edgeX = COLUMN_LEFT + COLUMN_WIDTH;
+
+  const targets: Record<string, Anim> = {};
+  rows.forEach((row, i) => {
+    targets[row.item.id] = {
+      top: i * step - offset,
+      height: layout.height,
+      opacity: !row.exiting && shown.includes(row.item.id) ? 1 : 0,
+    };
+  });
+  const anim = useAnimated(targets);
 
   const scrollBy = (delta: number) => setScroll(clampScroll(offset + delta, layout.maxScroll));
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      {ordered.length > 0 && (
+      {rows.length > 0 && (
         <div
           className="absolute overflow-hidden"
           style={{ left: COLUMN_LEFT, top: COLUMN_TOP, bottom: COLUMN_BOTTOM, width: COLUMN_WIDTH }}
           onWheel={(e) => scrollBy(e.deltaY)}
         >
-          {ordered.map((page, i) => (
-            <PopupCard
-              key={page.id}
-              page={page}
-              top={i * step - offset}
-              height={layout.height}
-              onClose={() => onClose(page.id)}
-            />
-          ))}
-          {offset > 0 && (
-            <ScrollButton direction="up" onClick={() => scrollBy(-step)} />
-          )}
-          {offset < layout.maxScroll && (
-            <ScrollButton direction="down" onClick={() => scrollBy(step)} />
-          )}
+          {rows.map((row) => {
+            const a = anim[row.item.id];
+            return (
+              <PopupCard
+                key={row.item.id}
+                page={row.item}
+                top={a.top}
+                height={a.height}
+                opacity={a.opacity}
+                interactive={!row.exiting}
+                onClose={() => onClose(row.item.id)}
+              />
+            );
+          })}
+          <ScrollButton direction="up" visible={offset > 0} onClick={() => scrollBy(-step)} />
+          <ScrollButton direction="down" visible={offset < layout.maxScroll} onClick={() => scrollBy(step)} />
         </div>
       )}
 
       <svg className="absolute inset-0 h-full w-full" aria-hidden>
-        {ordered.map((page, i) => {
-          const point = points[page.id];
-          if (!point) return null;
-          const cardMid = COLUMN_TOP + i * step - offset + layout.height / 2;
+        {rows.map((row) => {
+          const point = points[row.item.id];
+          const a = anim[row.item.id];
+          if (!point || a.opacity <= 0) return null;
+          const cardMid = COLUMN_TOP + a.top + a.height / 2;
           const cy = Math.min(Math.max(cardMid, COLUMN_TOP), COLUMN_TOP + available);
           // 底辺を少しカードの中に入れて、カードの枠線を隠し、カードと一体に見せる
           const baseX = edgeX - 2;
           const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
           return (
-            <g key={page.id}>
+            <g key={row.item.id} opacity={a.opacity}>
               <polygon points={`${baseX},${cy - 7} ${baseX},${cy + 7} ${tip}`} fill="#ffffff" />
               {/* 縁取りは斜めの 2 辺だけ。カードと接する辺には付けない */}
               <polyline
@@ -308,15 +472,24 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
   );
 }
 
-function ScrollButton({ direction, onClick }: { direction: "up" | "down"; onClick: () => void }) {
+function ScrollButton({
+  direction,
+  visible,
+  onClick,
+}: {
+  direction: "up" | "down";
+  visible: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      tabIndex={visible ? 0 : -1}
       aria-label={direction === "up" ? "上へスクロール" : "下へスクロール"}
-      className={`pointer-events-auto absolute left-1/2 z-10 flex h-7 w-12 -translate-x-1/2 items-center justify-center rounded-full bg-zinc-900/80 text-white shadow ${
-        direction === "up" ? "top-1" : "bottom-1"
-      }`}
+      className={`absolute left-1/2 z-10 flex h-7 w-12 -translate-x-1/2 items-center justify-center rounded-full bg-zinc-900/80 text-white shadow transition-opacity duration-300 ${
+        visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+      } ${direction === "up" ? "top-1" : "bottom-1"}`}
     >
       {direction === "up" ? "▲" : "▼"}
     </button>
@@ -327,17 +500,23 @@ function PopupCard({
   page,
   top,
   height,
+  opacity,
+  interactive,
   onClose,
 }: {
   page: MapPage;
   top: number;
   height: number;
+  opacity: number;
+  interactive: boolean;
   onClose: () => void;
 }) {
   return (
     <div
-      className="pointer-events-auto absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-lg"
-      style={{ top, height }}
+      className={`absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-200 bg-white p-3 text-sm text-zinc-900 shadow-lg ${
+        interactive ? "pointer-events-auto" : "pointer-events-none"
+      }`}
+      style={{ top, height, opacity }}
     >
       <div className="flex items-start justify-between gap-2">
         <strong className="truncate text-base">{page.title}</strong>
