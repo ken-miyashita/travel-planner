@@ -51,7 +51,7 @@ export function ChatPanel() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true); // マイク（デフォルトはオン。パネルを閉じても覚えておく）
   const [speakerOn, setSpeakerOn] = useState(true); // 読み上げ（デフォルトはオン）
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
@@ -322,7 +322,6 @@ export function ChatPanel() {
       setOpen(false);
     } else {
       setOpen(true);
-      setVoiceOn(voiceSupported); // 開いたら、そのまま話しかけられるようにする
     }
   }
 
@@ -454,8 +453,8 @@ export function ChatPanel() {
             {messages.length === 0 && !turn && !heard && (
               <p className="text-zinc-500">
                 {selectedPlaces.length > 0
-                  ? `${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
-                  : `保存した場所について${voiceOn ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
+                  ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
+                  : `保存した場所について${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
               </p>
             )}
             {!voiceSupported && (
@@ -480,7 +479,7 @@ export function ChatPanel() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               rows={2}
-              placeholder={voiceOn ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
+              placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
               className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
             />
             {busy ? (
