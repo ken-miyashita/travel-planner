@@ -23,7 +23,7 @@ async function ResetDone({ searchParams }: Pick<PageProps<"/login">, "searchPara
   if (reset !== "1") return null;
   return (
     <p className="text-sm text-green-700 dark:text-green-400">
-      パスワードを変えました。新しいパスワードでログインしてください。
+      パスワードを変えました。ほかの端末や Chrome 拡張もログアウトしたので、新しいパスワードでログインし直してください。
     </p>
   );
 }

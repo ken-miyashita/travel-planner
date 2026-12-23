@@ -34,7 +34,8 @@ export async function resetPassword(
 
   // メールのリンクから入ったセッションは、再設定に使ったらすぐ消す。
   // 残しておくと、1 時間のあいだ今のパスワードなしで変えられる状態が続くため。
-  // scope: "local" で、このブラウザのセッションだけを消す（Chrome 拡張などのログインは残る）
-  await supabase.auth.signOut({ scope: "local" });
+  // パスワードが漏れたかもしれないので、scope: "global" で全部の端末（Chrome 拡張を含む）からログアウトさせる。
+  // ほかの端末は、手元のアクセストークンの期限（Supabase の JWT expiry、標準 1 時間）が切れた時点でログインが切れる
+  await supabase.auth.signOut({ scope: "global" });
   redirect("/login?reset=1");
 }

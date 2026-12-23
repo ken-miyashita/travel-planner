@@ -37,11 +37,11 @@ beforeEach(() => {
 });
 
 describe("resetPassword", () => {
-  it("メールのリンクから入ったばかりなら、パスワードを変え、そのセッションを消してログイン画面に送る", async () => {
+  it("メールのリンクから入ったばかりなら、パスワードを変え、全部の端末からログアウトさせてログイン画面に送る", async () => {
     await expect(resetPassword({}, form("newpass123"))).rejects.toThrow("NEXT_REDIRECT");
 
     expect(updateUser).toHaveBeenCalledWith({ password: "newpass123" });
-    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(signOut).toHaveBeenCalledWith({ scope: "global" });
     expect(updateUser.mock.invocationCallOrder[0]).toBeLessThan(signOut.mock.invocationCallOrder[0]);
     expect(redirect).toHaveBeenCalledWith("/login?reset=1");
   });
