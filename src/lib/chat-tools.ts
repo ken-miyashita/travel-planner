@@ -104,7 +104,9 @@ export function createChatTools(supabase: SupabaseClient) {
       name: "search_pages",
       description:
         "ユーザーが保存したページを、地名・タグ・ページの題名で探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
-        `結果は最大 ${SEARCH_LIMIT} 件で、total は見つかった全件数。`,
+        `結果は最大 ${SEARCH_LIMIT} 件で、total は見つかった全件数。` +
+        "場所の名前や地域、テーマ（紅葉・温泉・夜景など）が出てきたら、まずこれで保存したページがあるかを調べる。" +
+        "使う場面の例: 「京都で保存した場所は？」「紅葉が見られる所はある？」「北海道に行くならどこ？」「前に保存した温泉ってどこだっけ」。",
       inputSchema: z.object({
         query: z.string().min(1).describe("探す言葉。例: 「京都」「紅葉」「京都 寺」"),
       }),
@@ -115,7 +117,9 @@ export function createChatTools(supabase: SupabaseClient) {
       name: "count_pages",
       description:
         "ユーザーが保存したページを、タグごと（by: tag）または地名ごと（by: place）にまとめて数える。多い順に最大 " +
-        `${COUNT_LIMIT} 件。タグには、ページに出てくる地名（都市や地域の名前も含む）が入っている。地域ごとの傾向を見たいときは by: tag を使う。`,
+        `${COUNT_LIMIT} 件。タグには、ページに出てくる地名（都市や地域の名前も含む）が入っている。地域ごとの傾向を見たいときは by: tag を使う。` +
+        "保存したデータ全体の様子を知りたいときに使う。" +
+        "使う場面の例: 「どこを一番多く保存してる？」「保存した場所をざっと教えて」「次の旅行の行き先を、保存したものから選んで」。",
       inputSchema: z.object({
         by: z.enum(["tag", "place"]).describe("tag: タグごと、place: 地名（地図のピン）ごと"),
       }),
@@ -126,7 +130,9 @@ export function createChatTools(supabase: SupabaseClient) {
       name: "get_place",
       description:
         "ある地名（地図のピン 1 つ）について、保存したページの一覧・タグ・保存済みの要約を返す。" +
-        "地名は保存したときの表記と完全に一致させる。分からなければ先に search_pages で探す。",
+        "地名は保存したときの表記と完全に一致させる。分からなければ先に search_pages で探す。" +
+        "1 つの場所の中身（見どころ・何が書いてあったか）を話す前に使う。地図で選んでいる地点について聞かれたときも、それぞれこれで調べる。" +
+        "使う場面の例: 「清水寺ってどんな所？」「この場所の見どころは？」「この 2 か所、どっちがよさそう？」。",
       inputSchema: z.object({
         place: z.string().min(1).describe("地名。例: 「清水寺」"),
       }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
-import { MAX_MESSAGE_LENGTH, readChatEvents, type ChatMessage } from "@/lib/chat-protocol";
+import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type ToolCallRecord } from "@/lib/chat-protocol";
 import { createBrowserRecognizer, createBrowserSpeaker, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
@@ -31,6 +31,7 @@ type Turn = {
   controller: AbortController;
   sentenceBuffer: string; // 読み上げ待ちの、文の途中まで
   toldTool: boolean;
+  calls: ToolCallRecord[]; // この回に AI が調べた記録（返答の最後に届く）
 };
 
 // 最後の確定した文字起こしから、これだけ黙ったら話し終わりとみなす
@@ -153,7 +154,15 @@ export function ChatPanel() {
     carryRef.current = "";
     if (!content) return;
 
-    const t: Turn = { user: content, source, answer: "", controller: new AbortController(), sentenceBuffer: "", toldTool: false };
+    const t: Turn = {
+      user: content,
+      source,
+      answer: "",
+      controller: new AbortController(),
+      sentenceBuffer: "",
+      toldTool: false,
+      calls: [],
+    };
     turnRef.current = t;
     lastSpokenRef.current = "";
     setTurn({ user: content, reply: "" });
@@ -161,7 +170,8 @@ export function ChatPanel() {
     setStatus("waiting");
     if (source === "text") setInput("");
 
-    const history: ChatMessage[] = [...messagesRef.current, { role: "user", content }];
+    // 調べた記録は、直近の数回分だけを送る（大きくなりすぎないように）
+    const history: ChatMessage[] = trimToolRecords([...messagesRef.current, { role: "user", content }]);
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -188,6 +198,8 @@ export function ChatPanel() {
             t.toldTool = true;
             speak("調べています。");
           }
+        } else if (event.type === "tools") {
+          t.calls = event.calls;
         } else if (event.type === "error") {
           setError(event.message);
         }
@@ -202,7 +214,9 @@ export function ChatPanel() {
     if (t.sentenceBuffer.trim()) speak(t.sentenceBuffer.trim());
     const answer = t.answer.trim();
     if (answer) {
-      commit([...history.slice(0, -1), { role: "user", content }, { role: "assistant", content: answer }]);
+      // 調べた記録は答えと一緒に持っておく。次に話しかけるとき、AI は前に自分が調べたことが分かる
+      const reply: ChatMessage = t.calls.length > 0 ? { role: "assistant", content: answer, tools: t.calls } : { role: "assistant", content: answer };
+      commit([...history.slice(0, -1), { role: "user", content }, reply]);
     } else if (source === "text") {
       // 返答がなかったときは、送った言葉を入力欄に戻す（会話は user と assistant が交互でないといけない）
       setInput(content);
