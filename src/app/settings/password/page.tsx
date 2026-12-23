@@ -1,25 +1,17 @@
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ChangePasswordForm } from "./change-password-form";
 
-// ログイン中のパスワード変更。ログインしていなければ proxy.ts が /login に送る。
+// パスワード変更は設定画面のダイアログに移した。変更後の戻り先（?changed=1）を設定画面へ回す。
 export default function ChangePasswordPage({ searchParams }: PageProps<"/settings/password">) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-6 px-6 py-16">
-      <h1 className="text-2xl font-semibold">パスワードの変更</h1>
-      <Suspense>
-        <Changed searchParams={searchParams} />
-      </Suspense>
-      <ChangePasswordForm />
-      <Link href="/" className="text-sm underline">
-        地図に戻る
-      </Link>
-    </main>
+    <Suspense>
+      <Redirect searchParams={searchParams} />
+    </Suspense>
   );
 }
 
-async function Changed({ searchParams }: Pick<PageProps<"/settings/password">, "searchParams">) {
+async function Redirect({ searchParams }: Pick<PageProps<"/settings/password">, "searchParams">) {
   const { changed } = await searchParams;
-  if (changed !== "1") return null;
-  return <p className="text-sm text-green-700 dark:text-green-400">パスワードを変えました。</p>;
+  redirect(changed === "1" ? "/settings?changed=1" : "/settings");
+  return null;
 }

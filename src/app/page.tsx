@@ -1,12 +1,11 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { signOut } from "./actions";
 import { ChatPanel } from "./chat-panel";
+import { Menu } from "./menu";
 import { SavedPagesMap, type MapPage } from "./saved-pages-map";
 import { SelectedPlacesProvider } from "./selected-places";
 import { listSavedPages } from "@/lib/saved-pages";
 
-// メイン画面: ウインドウいっぱいの地図。ボタンはすべて左上に並べる（右側は AI と話すパネルが開くので空けておく）。
+// メイン画面: ウインドウいっぱいの地図。左上にメニュー、右下に AI チャットのボタンだけを置く。
 export default function Home() {
   return (
     <main className="fixed inset-0">
@@ -15,35 +14,8 @@ export default function Home() {
         <Suspense fallback={<p className="p-6 pt-20 text-zinc-500">読み込み中…</p>}>
           <MapSection />
         </Suspense>
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
-          <Link
-            href="/register"
-            className="rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background shadow-lg"
-          >
-            登録
-          </Link>
-          <Link
-            href="/list"
-            className="rounded-full bg-white/90 px-5 py-2 text-sm font-medium text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
-          >
-            一覧
-          </Link>
-          <ChatPanel />
-          <Link
-            href="/settings/password"
-            className="rounded-full bg-white/90 px-3 py-1.5 text-xs text-zinc-700 shadow dark:bg-zinc-900/90 dark:text-zinc-300"
-          >
-            パスワード変更
-          </Link>
-          <form action={signOut}>
-            <button
-              type="submit"
-              className="rounded-full bg-white/90 px-3 py-1.5 text-xs text-zinc-700 shadow dark:bg-zinc-900/90 dark:text-zinc-300"
-            >
-              ログアウト
-            </button>
-          </form>
-        </div>
+        <Menu />
+        <ChatPanel />
       </SelectedPlacesProvider>
     </main>
   );

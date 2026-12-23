@@ -347,18 +347,23 @@ export function ChatPanel() {
         type="button"
         onClick={toggleOpen}
         aria-expanded={open}
-        className="rounded-full bg-white/90 px-5 py-2 text-sm font-medium text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
+        className="fixed right-4 bottom-4 z-20 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg"
       >
-        AI と話す
+        AI チャット
       </button>
 
-      {open && (
+      {/* 閉じている間も置いておき、右からスライドして出入りさせる */}
+      {(
         <aside
           aria-label="AI との会話"
-          className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white text-zinc-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+          aria-hidden={!open}
+          inert={!open}
+          className={`fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white text-zinc-900 shadow-2xl transition-transform duration-300 ease-out dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 ${
+            open ? "translate-x-0" : "pointer-events-none translate-x-full"
+          }`}
         >
           <header className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-            <h2 className="text-sm font-bold">AI と話す</h2>
+            <h2 className="text-sm font-bold">AI チャット</h2>
             <div className="flex items-center gap-2">
               {voiceSupported && (
                 <button

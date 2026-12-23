@@ -33,7 +33,7 @@ const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 const JAPAN = { lat: 36.2, lng: 138.25 };
 
-// ポップアップ列の位置（左上の「登録」ボタンの下から、画面の下まで）
+// ポップアップ列の位置（左上のメニューボタンの下から、画面の下まで）
 const COLUMN_LEFT = 16;
 const COLUMN_TOP = 64;
 const COLUMN_BOTTOM = 16;
