@@ -39,6 +39,7 @@ type Point = { x: number; y: number };
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const toggle = useCallback((id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -46,6 +47,11 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
 
   // 保存し直して場所がなくなったときに、選択も外す
   const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
+  // ホバー中の場所。選んだピンはポップアップに地名が出ているので、ツールチップは出さない
+  const hoveredPages = useMemo(
+    () => pages.filter((p) => p.id === hoveredId && !selectedIds.includes(p.id)),
+    [pages, hoveredId, selectedIds],
+  );
 
   if (!API_KEY) {
     return (
@@ -67,9 +73,10 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           streetViewControl={false}
           fullscreenControl={false}
         >
-          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} />
+          <ClusteredMarkers pages={pages} selectedIds={selectedIds} onToggle={toggle} onHover={setHoveredId} />
         </Map>
       </div>
+      <HoverTooltip pages={hoveredPages} />
       <PopupLayer selected={selectedPages} onClose={toggle} />
     </APIProvider>
   );
@@ -79,10 +86,12 @@ function ClusteredMarkers({
   pages,
   selectedIds,
   onToggle,
+  onHover,
 }: {
   pages: MapPage[];
   selectedIds: string[];
   onToggle: (id: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   const map = useMap();
   const [markers, setMarkers] = useState<Record<string, google.maps.marker.AdvancedMarkerElement>>({});
@@ -136,14 +145,13 @@ function ClusteredMarkers({
           <AdvancedMarker
             key={`selected-${page.id}`}
             position={{ lat: page.lat, lng: page.lng }}
-            title={page.title}
             zIndex={1}
             onClick={() => onToggle(page.id)}
           >
             <Pin {...COLOR_SELECTED} glyphColor="#ffffff" />
           </AdvancedMarker>
         ) : (
-          <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} />
+          <PageMarker key={page.id} page={page} setMarkerRef={setMarkerRef} onToggle={onToggle} onHover={onHover} />
         ),
       )}
     </>
@@ -156,20 +164,42 @@ function PageMarker({
   page,
   setMarkerRef,
   onToggle,
+  onHover,
 }: {
   page: MapPage;
   setMarkerRef: (marker: google.maps.marker.AdvancedMarkerElement | null, id: string) => void;
   onToggle: (id: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   const ref = useCallback(
     (marker: google.maps.marker.AdvancedMarkerElement | null) => setMarkerRef(marker, page.id),
     [setMarkerRef, page.id],
   );
+  // ピンの要素そのものにマウスイベントを付ける（title 属性や React のイベントに頼らない）
+  const [marker, setMarker] = useState<google.maps.marker.AdvancedMarkerElement | null>(null);
+  const combinedRef = useCallback(
+    (m: google.maps.marker.AdvancedMarkerElement | null) => {
+      ref(m);
+      setMarker(m);
+    },
+    [ref],
+  );
+  useEffect(() => {
+    if (!marker) return;
+    const enter = () => onHover(page.id);
+    const leave = () => onHover(null);
+    marker.addEventListener("mouseenter", enter);
+    marker.addEventListener("mouseleave", leave);
+    return () => {
+      marker.removeEventListener("mouseenter", enter);
+      marker.removeEventListener("mouseleave", leave);
+      onHover(null);
+    };
+  }, [marker, onHover, page.id]);
   return (
     <AdvancedMarker
       position={{ lat: page.lat, lng: page.lng }}
-      title={page.title}
-      ref={ref}
+      ref={combinedRef}
       onClick={() => onToggle(page.id)}
     >
       <Pin {...COLOR_NORMAL} glyphColor="#ffffff" />
@@ -224,6 +254,29 @@ function useMarkerPoints(pages: MapPage[]): Record<string, Point> {
   }, [pages, update]);
 
   return points;
+}
+
+// ピンにマウスを重ねたときの、地名だけのコンパクトなツールチップ
+function HoverTooltip({ pages }: { pages: MapPage[] }) {
+  const points = useMarkerPoints(pages);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+      {pages.map((page) => {
+        const point = points[page.id];
+        if (!point) return null;
+        return (
+          <div
+            key={page.id}
+            role="tooltip"
+            className="absolute max-w-64 truncate whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-bold text-zinc-900 shadow-lg"
+            style={{ left: point.x, top: point.y - PIN_HEAD_OFFSET - 14, transform: "translate(-50%, -100%)" }}
+          >
+            {page.title}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 // 左に並べるポップアップ列と、ピンとの間の吹き出し線
