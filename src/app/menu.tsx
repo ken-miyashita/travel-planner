@@ -31,13 +31,13 @@ export function Menu() {
   }, [open]);
 
   return (
-    <div ref={rootRef} className="absolute top-4 left-4 z-20 flex flex-col items-start gap-2">
+    <div ref={rootRef} className="absolute pointer-events-none top-4 left-4 z-20 flex flex-col items-start gap-2">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="メニュー"
         aria-expanded={open}
-        className="flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
+        className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
       >
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
           <path d="M3 5h14M3 10h14M3 15h14" />
@@ -49,7 +49,7 @@ export function Menu() {
         aria-hidden={!open}
         inert={!open}
         className={`flex min-w-44 flex-col overflow-hidden rounded-xl bg-white/95 text-sm text-zinc-800 shadow-lg transition-opacity duration-300 ease-in-out dark:bg-zinc-900/95 dark:text-zinc-200 ${
-          open ? "opacity-100" : "pointer-events-none opacity-0"
+          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
         {ITEMS.map((item) => (
