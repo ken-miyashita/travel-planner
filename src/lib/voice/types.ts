@@ -1,5 +1,5 @@
 // 音声認識と読み上げの共通の入口。チャットパネルはこの形だけを使う。
-// 段階 2 はブラウザ標準（browser.ts）。段階 3 で外部のサービスに替えるときも、この形に合わせる
+// 音声認識はブラウザ標準（browser.ts）、読み上げは Google の声（google.ts）。替えるときも、この形に合わせる
 // （docs/plan-develop-voice.md）。
 
 export type RecognizerHandlers = {

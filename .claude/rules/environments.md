@@ -21,7 +21,7 @@
 | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の接続先。ブラウザにも渡る値で、秘密ではない | 本番用 Supabase | テスト用 Supabase | いらない |
 | ログインするユーザー | Supabase Auth のメールとパスワード | 本人のアカウント | テスト用のアカウント | いらない |
 | `ANTHROPIC_API_KEY` | 地名の抽出と要約に使う Claude API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
-| `GOOGLE_MAPS_SERVER_API_KEY` | Geocoding API と Places API (New) のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
+| `GOOGLE_MAPS_SERVER_API_KEY` | Geocoding API・Places API (New)・Cloud Text-to-Speech API のキー（秘密） | 本番と共通のキー | 本番と共通のキー | いらない |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 地図表示のキー。ブラウザに渡るので、リファラー制限で守る | 本番と共通のキー | 本番と共通のキー | いらない |
 | `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | 地図の Map ID。秘密ではない。Google Maps Platform の「地図の管理」で、地図表示のキーと同じプロジェクトに作った ID（JavaScript・ベクター）。未設定なら Google の試用 ID（`DEMO_MAP_ID`）を使う（手元で空のままでも地図は出る） | 本番と共通の Map ID | 本番と共通の Map ID | いらない |
 
@@ -46,7 +46,7 @@
 - **プレビューと手元は、本番と別のデータベース（テスト用 Supabase）を使う。** どちらも、まだマージしていないコードが動く。本番のデータには触れさせない
 - **API のキー（Claude API と Google Maps）は、本番とプレビューで共通にする。** 運用を簡単にするため。その代わり、使いすぎで止まるように上限を決める
   - Claude API: Anthropic のコンソールで、月の使用額の上限を決めている（月 5 ドル）
-  - Google Maps: サーバー用のキーは Geocoding API と Places API (New) だけ、ブラウザ用のキーは Maps JavaScript API だけに制限している。ブラウザ用は `http://localhost:3000/*` と `https://*.vercel.app/*` を許可。Google Cloud の予算アラートは 10 ドルに対して 50%・90%・100% でメール。1 日の上限（割り当て）はまだ入れていない（Issue #10）
+  - Google Maps: サーバー用のキーは Geocoding API・Places API (New)・Cloud Text-to-Speech API だけ、ブラウザ用のキーは Maps JavaScript API だけに制限している。ブラウザ用は `http://localhost:3000/*` と `https://*.vercel.app/*` を許可。Google Cloud の予算アラートは 10 ドルに対して 50%・90%・100% でメール。1 日の上限（割り当て）はまだ入れていない（Issue #10）
 - **秘密の値は、コード・ログ・プルリクエスト・Issue に出さない。** 人に値を見せてもらう必要もない。値が入っているかは、名前だけで確かめる
 - `NEXT_PUBLIC_` で始まる値は、ブラウザに渡るので秘密にはできない。Supabase は行レベルセキュリティで、地図表示のキーはリファラー制限で守る
 - プレビュー版には Vercel の認証（Vercel Authentication）がかかっていて、Vercel にログインしている人しか開けない

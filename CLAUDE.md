@@ -32,7 +32,7 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 - データベースのテーブルは `supabase/migrations/` の SQL で定義する。Supabase の SQL Editor で手で実行する（CLI は使っていない）。行レベルセキュリティで本人のデータだけを読み書きできるようにしている
 - 地図は `src/app/saved-pages-map.tsx`（Client Component）。`@vis.gl/react-google-maps` でピンを立て、`@googlemaps/markerclusterer` で近くのピンをまとめる
 - 緯度経度は、保存・更新のときにサーバー側で地名（title）から求める（`src/lib/geocode.ts`、Geocoding API）。見つからなければ null のまま保存し、地図には出さない
-- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API）
+- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`）
 - 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名やタグが空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）
 - 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
 - 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
@@ -62,3 +62,4 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 
 - `docs/plan-develop-mvp.md`: MVP の実装計画（段階 1〜5、完了）
 - `docs/plan-develop-automation.md`: 開発自動化の計画（段階 1〜7、完了）。今も使う決まりは `.claude/rules/` に移した
+- `docs/plan-develop-voice.md`: 地図で選んだ地点について AI と声で話す機能の計画（段階 1〜4、完了）。仕様は `docs/spec.md` の「AI と話す」に移した

@@ -10,6 +10,7 @@
 | 地図表示・ジオコーディング（地名 → 緯度経度） | Google Maps Platform |
 | ワンクリック保存 | Chrome 拡張機能（TypeScript） |
 | 地名の抽出・要約 | Claude API |
+| チャットの読み上げ | Google Cloud Text-to-Speech（Chirp 3: HD）。音声認識はブラウザ標準（Web Speech API） |
 | 公開先（ホスティング） | Vercel |
 | テスト | Vitest |
 | 自動チェック（CI） | GitHub Actions |
