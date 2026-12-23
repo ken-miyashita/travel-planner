@@ -1,119 +1,275 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { readChatEvents, type ChatMessage } from "@/lib/chat-protocol";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
+import { MAX_MESSAGE_LENGTH, readChatEvents, type ChatMessage } from "@/lib/chat-protocol";
+import { createBrowserRecognizer, createBrowserSpeaker, isBrowserVoiceSupported } from "@/lib/voice/browser";
+import { isLikelyEcho } from "@/lib/voice/echo";
+import { takeSentences } from "@/lib/voice/sentences";
+import type { Recognizer, Speaker } from "@/lib/voice/types";
 
-// 「AI と話す」ボタンと、右側に開くチャットパネル（docs/plan-develop-voice.md の段階 1）。
+// 「AI と話す」ボタンと、右側に開くチャットパネル（docs/plan-develop-voice.md の段階 1・2）。
 // 地図の画面とは切り離した 1 つの部品にして、会話の状態もこの中に持つ。
 // ほかの画面にも出すときは、layout.tsx に移す。
-// 段階 1 は文字入力。段階 2 で、音声認識と読み上げをこの部品に足す。
+//
+// 声のやり取り（段階 2）: パネルを開くとマイクがつく。話した途中の文字をパネルに出し、
+// 少し黙ったら送る。返答は文ができたところから読み上げる。読み上げ中に話しかけると止まる。
+// 音声認識と読み上げは lib/voice/types.ts の入口だけを使うので、段階 3 で中身を替えられる。
 
 type Status = "idle" | "waiting" | "tool";
+type Source = "voice" | "text";
+
+// 進行中の 1 往復
+type Turn = {
+  user: string;
+  source: Source;
+  answer: string;
+  controller: AbortController;
+  sentenceBuffer: string; // 読み上げ待ちの、文の途中まで
+  toldTool: boolean;
+};
+
+// 最後の確定した文字起こしから、これだけ黙ったら話し終わりとみなす
+const END_OF_SPEECH_MS = 900;
+// 読み終えてからこの間に届いた文字起こしも、読み上げ声かどうかを確かめる
+const ECHO_GRACE_MS = 1500;
+
+const noopSubscribe = () => () => {};
 
 export function ChatPanel() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [reply, setReply] = useState(""); // 返答の途中
+  const [turn, setTurn] = useState<{ user: string; reply: string } | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
-  const runRef = useRef(0); // 「最初から」で前の返答を捨てるための番号
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
+
+  // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
+  const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
+
+  const messagesRef = useRef<ChatMessage[]>([]);
+  const turnRef = useRef<Turn | null>(null);
+  const carryRef = useRef(""); // 割り込みで返答がなかった話しかけ。次の話しかけとつなげて送る
+  const utteranceRef = useRef(""); // 確定したが、まだ送っていない文字起こし
+  const interimRef = useRef("");
+  const endTimerRef = useRef<number | undefined>(undefined);
+  const lastSpokenRef = useRef(""); // 直近の返答で読み上げた文（読み上げ声を見分けるため）
+  const recognizerRef = useRef<Recognizer | null>(null);
+  const speakerRef = useRef<Speaker | null>(null);
+  const voiceOnRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, reply, status, error]);
+  }, [messages, turn, status, error, heard]);
 
-  // パネルを閉じたら、返答の途中でも止める
-  useEffect(() => {
-    if (!open) abortRef.current?.abort();
-  }, [open]);
+  function commit(next: ChatMessage[]) {
+    messagesRef.current = next;
+    setMessages(next);
+  }
 
-  async function send(text: string) {
-    const content = text.trim();
-    if (!content || sending) return;
-    const history: ChatMessage[] = [...messages, { role: "user", content }];
-    setMessages(history);
-    setInput("");
-    setReply("");
+  function speak(text: string) {
+    if (!voiceOnRef.current || !speakerRef.current) return;
+    speakerRef.current.speak(text);
+    lastSpokenRef.current += text;
+  }
+
+  // 進行中の返答を止める。届いた分の返答は会話に残し、何も届いていなければ話しかけを次に持ち越す
+  function interrupt() {
+    speakerRef.current?.cancel();
+    const t = turnRef.current;
+    if (!t) return;
+    turnRef.current = null;
+    t.controller.abort();
+    const partial = t.answer.trim();
+    if (partial) {
+      commit([...messagesRef.current, { role: "user", content: t.user }, { role: "assistant", content: partial }]);
+    } else if (t.source === "voice") {
+      carryRef.current = t.user;
+    } else {
+      setInput(t.user);
+    }
+    setTurn(null);
+    setStatus("idle");
+  }
+
+  async function send(text: string, source: Source) {
+    if (turnRef.current) interrupt();
+    const content = [carryRef.current, text.trim()].filter(Boolean).join(" ").slice(0, MAX_MESSAGE_LENGTH);
+    carryRef.current = "";
+    if (!content) return;
+
+    const t: Turn = { user: content, source, answer: "", controller: new AbortController(), sentenceBuffer: "", toldTool: false };
+    turnRef.current = t;
+    lastSpokenRef.current = "";
+    setTurn({ user: content, reply: "" });
     setError(null);
     setStatus("waiting");
-    setSending(true);
+    if (source === "text") setInput("");
 
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const run = ++runRef.current;
-    let answer = "";
+    const history: ChatMessage[] = [...messagesRef.current, { role: "user", content }];
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ messages: history }),
-        signal: controller.signal,
+        signal: t.controller.signal,
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? `返答を受け取れませんでした（${res.status}）`);
       }
       for await (const event of readChatEvents(res.body)) {
+        if (turnRef.current !== t) return; // 割り込まれた
         if (event.type === "text") {
-          answer += event.text;
-          setReply(answer);
+          t.answer += event.text;
+          setTurn({ user: content, reply: t.answer });
           setStatus("idle");
+          const { sentences, rest } = takeSentences(t.sentenceBuffer + event.text);
+          t.sentenceBuffer = rest;
+          sentences.forEach(speak);
         } else if (event.type === "tool") {
           setStatus("tool");
+          if (!t.answer.trim() && !t.toldTool) {
+            t.toldTool = true;
+            speak("調べています。");
+          }
         } else if (event.type === "error") {
           setError(event.message);
         }
       }
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (turnRef.current !== t) return;
+      setError(e instanceof Error ? e.message : String(e));
     }
+    if (turnRef.current !== t) return;
 
-    abortRef.current = null;
-    setSending(false);
-    setStatus("idle");
-    if (run !== runRef.current) return; // 「最初から」を押した後なので、何も残さない
-    setReply("");
-    const finalAnswer = answer.trim();
-    if (finalAnswer) {
-      setMessages([...history, { role: "assistant", content: finalAnswer }]);
-    } else {
+    turnRef.current = null;
+    if (t.sentenceBuffer.trim()) speak(t.sentenceBuffer.trim());
+    const answer = t.answer.trim();
+    if (answer) {
+      commit([...history.slice(0, -1), { role: "user", content }, { role: "assistant", content: answer }]);
+    } else if (source === "text") {
       // 返答がなかったときは、送った言葉を入力欄に戻す（会話は user と assistant が交互でないといけない）
-      setMessages(messages);
       setInput(content);
+    }
+    setTurn(null);
+    setStatus("idle");
+  }
+
+  // ---- 声 ----
+
+  function showHeard() {
+    setHeard([utteranceRef.current, interimRef.current].filter(Boolean).join(" "));
+  }
+
+  // 読み上げ中（直後も含む）に聞こえた言葉が読み上げ声なら、無視する
+  function isEcho(text: string) {
+    return speakerRef.current?.isSpeaking(ECHO_GRACE_MS) === true && isLikelyEcho(text, lastSpokenRef.current);
+  }
+
+  // 人が話し始めたら、読み上げと進行中の返答を止める
+  function bargeIn() {
+    if (speakerRef.current?.isSpeaking() || turnRef.current) interrupt();
+  }
+
+  const onInterim = useEffectEvent((text: string) => {
+    const trimmed = text.trim();
+    if (trimmed && isEcho(trimmed)) return;
+    if (trimmed) {
+      bargeIn();
+      window.clearTimeout(endTimerRef.current); // まだ話している
+    }
+    interimRef.current = trimmed;
+    showHeard();
+  });
+
+  const onFinal = useEffectEvent((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || isEcho(trimmed)) return;
+    bargeIn();
+    utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
+    interimRef.current = "";
+    showHeard();
+    window.clearTimeout(endTimerRef.current);
+    endTimerRef.current = window.setTimeout(() => {
+      const said = utteranceRef.current;
+      utteranceRef.current = "";
+      interimRef.current = "";
+      setHeard("");
+      if (said) void send(said, "voice");
+    }, END_OF_SPEECH_MS);
+  });
+
+  const onRecognizerError = useEffectEvent((message: string) => setError(message));
+
+  // マイクのオン・オフ。パネルを開いている間だけ動かす
+  useEffect(() => {
+    voiceOnRef.current = open && voiceOn;
+    if (!open || !voiceOn || !voiceSupported) return;
+    speakerRef.current ??= createBrowserSpeaker();
+    const recognizer = createBrowserRecognizer({
+      onInterim: (text) => onInterim(text),
+      onFinal: (text) => onFinal(text),
+      onListeningChange: setListening,
+      onError: (message) => onRecognizerError(message),
+    });
+    recognizerRef.current = recognizer;
+    recognizer.start();
+    return () => {
+      recognizer.stop();
+      recognizerRef.current = null;
+      window.clearTimeout(endTimerRef.current);
+      utteranceRef.current = "";
+      interimRef.current = "";
+      speakerRef.current?.cancel();
+      setListening(false);
+      setHeard("");
+    };
+  }, [open, voiceOn, voiceSupported]);
+
+  // ---- 画面の操作 ----
+
+  function toggleOpen() {
+    if (open) {
+      interrupt();
+      setOpen(false);
+    } else {
+      setOpen(true);
+      setVoiceOn(voiceSupported); // 開いたら、そのまま話しかけられるようにする
     }
   }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void send(input);
+    void send(input, "text");
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Enter で送る。Shift+Enter は改行。日本語の変換中の Enter では送らない
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send(input);
+      void send(input, "text");
     }
   }
 
   function reset() {
-    runRef.current += 1;
-    abortRef.current?.abort();
-    setMessages([]);
-    setReply("");
+    interrupt();
+    carryRef.current = "";
+    commit([]);
     setError(null);
     setInput("");
   }
+
+  const busy = turn !== null;
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
         aria-expanded={open}
         className="rounded-full bg-white/90 px-5 py-2 text-sm font-medium text-zinc-800 shadow-lg dark:bg-zinc-900/90 dark:text-zinc-200"
       >
@@ -125,9 +281,27 @@ export function ChatPanel() {
           aria-label="AI との会話"
           className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-zinc-200 bg-white text-zinc-900 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
         >
-          <header className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <header className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
             <h2 className="text-sm font-bold">AI と話す</h2>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
+              {voiceSupported && (
+                <button
+                  type="button"
+                  onClick={() => setVoiceOn((v) => !v)}
+                  aria-pressed={voiceOn}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ${
+                    voiceOn
+                      ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+                      : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-2 w-2 rounded-full ${listening ? "animate-pulse bg-red-600" : voiceOn ? "bg-red-300" : "bg-zinc-400"}`}
+                  />
+                  {voiceOn ? "マイク オン" : "マイク オフ"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={reset}
@@ -137,7 +311,7 @@ export function ChatPanel() {
               </button>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={toggleOpen}
                 className="rounded-full px-3 py-1 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
                 閉じる
@@ -146,18 +320,25 @@ export function ChatPanel() {
           </header>
 
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed">
-            {messages.length === 0 && !reply && (
+            {messages.length === 0 && !turn && !heard && (
               <p className="text-zinc-500">
-                保存した場所について聞いてみてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」
+                {voiceOn
+                  ? "話しかけてみてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」"
+                  : "保存した場所について聞いてみてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」"}
               </p>
+            )}
+            {!voiceSupported && (
+              <p className="text-xs text-zinc-500">このブラウザでは声のやり取りを使えません。パソコンの Chrome で開いてください。</p>
             )}
             {messages.map((m, i) => (
               <Bubble key={i} role={m.role} text={m.content} />
             ))}
-            {reply && <Bubble role="assistant" text={reply} />}
+            {turn && <Bubble role="user" text={turn.user} />}
+            {turn?.reply && <Bubble role="assistant" text={turn.reply} />}
             {status !== "idle" && (
               <p className="text-xs text-zinc-500">{status === "tool" ? "保存したデータを調べています…" : "考えています…"}</p>
             )}
+            {heard && <Bubble role="user" text={heard} draft />}
             {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             <div ref={bottomRef} />
           </div>
@@ -168,16 +349,26 @@ export function ChatPanel() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               rows={2}
-              placeholder="話しかける（Enter で送信）"
+              placeholder={voiceOn ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
               className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
             />
-            <button
-              type="submit"
-              disabled={sending || !input.trim()}
-              className="self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
-            >
-              送信
-            </button>
+            {busy ? (
+              <button
+                type="button"
+                onClick={interrupt}
+                className="self-end rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
+              >
+                止める
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                className="self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
+              >
+                送信
+              </button>
+            )}
           </form>
         </aside>
       )}
@@ -185,12 +376,16 @@ export function ChatPanel() {
   );
 }
 
-function Bubble({ role, text }: { role: ChatMessage["role"]; text: string }) {
+function Bubble({ role, text, draft = false }: { role: ChatMessage["role"]; text: string; draft?: boolean }) {
   return (
     <div className={role === "user" ? "flex justify-end" : "flex justify-start"}>
       <p
         className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${
-          role === "user" ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "bg-zinc-100 dark:bg-zinc-800"
+          draft
+            ? "border border-dashed border-zinc-400 text-zinc-500"
+            : role === "user"
+              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+              : "bg-zinc-100 dark:bg-zinc-800"
         }`}
       >
         {text}
