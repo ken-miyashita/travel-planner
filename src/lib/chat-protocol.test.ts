@@ -4,9 +4,11 @@ import {
   MAX_MESSAGES,
   MAX_PLACE_LENGTH,
   MAX_SELECTED_PLACES,
+  MAX_TOOL_RESULT_LENGTH,
   parseChatRequest,
   parseSelectedPlaces,
   readChatEvents,
+  trimToolRecords,
   type ChatEvent,
 } from "./chat-protocol";
 
@@ -133,5 +135,78 @@ describe("parseSelectedPlaces", () => {
     ["多すぎる", { selectedPlaces: Array.from({ length: MAX_SELECTED_PLACES + 1 }, (_, i) => `場所${i}`) }],
   ])("%s なら null", (_, body) => {
     expect(parseSelectedPlaces(body)).toBeNull();
+  });
+});
+
+describe("parseChatRequest（調べた記録）", () => {
+  const call = { id: "toolu_1", name: "search_pages", input: { query: "京都" }, result: "{}" };
+
+  it("AI の答えに付いた記録を受け付ける", () => {
+    const messages = [
+      { role: "user", content: "京都は？" },
+      { role: "assistant", content: "清水寺です。", tools: [call] },
+      { role: "user", content: "そこは？" },
+    ];
+
+    expect(parseChatRequest({ messages })?.[1]).toEqual({ role: "assistant", content: "清水寺です。", tools: [call] });
+  });
+
+  it("記録が空なら、tools を付けない", () => {
+    const messages = [
+      { role: "user", content: "a" },
+      { role: "assistant", content: "b", tools: [] },
+      { role: "user", content: "c" },
+    ];
+
+    expect(parseChatRequest({ messages })?.[1]).toEqual({ role: "assistant", content: "b" });
+  });
+
+  it.each([
+    ["人の話しかけに記録が付いている", [{ role: "user", content: "a", tools: [call] }]],
+    [
+      "記録の id の形がおかしい",
+      [
+        { role: "user", content: "a" },
+        { role: "assistant", content: "b", tools: [{ ...call, id: "id with space" }] },
+        { role: "user", content: "c" },
+      ],
+    ],
+    [
+      "記録の結果が長すぎる",
+      [
+        { role: "user", content: "a" },
+        { role: "assistant", content: "b", tools: [{ ...call, result: "x".repeat(MAX_TOOL_RESULT_LENGTH + 1) }] },
+        { role: "user", content: "c" },
+      ],
+    ],
+    [
+      "記録の入力がオブジェクトでない",
+      [
+        { role: "user", content: "a" },
+        { role: "assistant", content: "b", tools: [{ ...call, input: "京都" }] },
+        { role: "user", content: "c" },
+      ],
+    ],
+  ])("%s なら null", (_, messages) => {
+    expect(parseChatRequest({ messages })).toBeNull();
+  });
+});
+
+describe("trimToolRecords", () => {
+  it("直近の答えの記録だけを残す", () => {
+    const call = { id: "t", name: "search_pages", input: {}, result: "" };
+    const messages = [
+      { role: "user" as const, content: "1" },
+      { role: "assistant" as const, content: "1", tools: [call] },
+      { role: "user" as const, content: "2" },
+      { role: "assistant" as const, content: "2", tools: [call] },
+      { role: "user" as const, content: "3" },
+    ];
+
+    const out = trimToolRecords(messages, 1);
+
+    expect(out[1]).toEqual({ role: "assistant", content: "1" });
+    expect(out[3]).toEqual({ role: "assistant", content: "2", tools: [call] });
+    expect(messages[1].tools).toEqual([call]); // 元の会話は変えない
   });
 });

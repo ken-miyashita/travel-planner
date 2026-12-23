@@ -145,3 +145,31 @@ describe("POST /api/chat（地図で選んだ地点）", () => {
     expect(runChat).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/chat（調べた記録）", () => {
+  it("AI が調べた記録があれば、done の前に tools として送る", async () => {
+    const calls = [{ id: "toolu_1", name: "search_pages", input: { query: "京都" }, result: "{}" }];
+    vi.mocked(runChat).mockImplementation(async (_tools, _messages, emit) => {
+      emit({ type: "text", text: "清水寺です。" });
+      return { refused: false, calls };
+    });
+
+    const res = await POST(request(conversation));
+
+    expect(await events(res)).toEqual([{ type: "text", text: "清水寺です。" }, { type: "tools", calls }, { type: "done" }]);
+  });
+
+  it("前の答えに付いた記録を、そのまま runChat に渡す", async () => {
+    vi.mocked(runChat).mockResolvedValue({ refused: false });
+    const call = { id: "toolu_1", name: "search_pages", input: { query: "京都" }, result: "{}" };
+    const messages = [
+      { role: "user", content: "京都は？" },
+      { role: "assistant", content: "清水寺です。", tools: [call] },
+      { role: "user", content: "そこは？" },
+    ];
+
+    await events(await POST(request({ messages })));
+
+    expect(vi.mocked(runChat).mock.calls[0][1]).toEqual(messages);
+  });
+});

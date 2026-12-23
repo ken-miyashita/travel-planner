@@ -1,18 +1,69 @@
 // チャットパネル（ブラウザ）と /api/chat（サーバー）のやり取りの形。両方から使う。
 //
-// ブラウザは、それまでの会話（文字だけ）を送る。サーバーは、返答を少しずつ
+// ブラウザは、それまでの会話を送る。サーバーは、返答を少しずつ
 // 1 行 1 つの JSON（NDJSON）で返す。音声に切り替えても、この形はそのまま使う。
+//
+// AI の答えには、その回に AI がツールで調べた記録（tools）を付けて持っておく。
+// 次に話しかけるときに一緒に送ると、AI は前の回に自分が何を調べたかが分かる。
+// 記録が大きくなりすぎないよう、直近 MAX_TURNS_WITH_TOOLS 回の答えの分だけを送る。
 
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+// AI がツールで調べた記録 1 つ。id は Claude API のツール呼び出しの id
+export type ToolCallRecord = { id: string; name: string; input: Record<string, unknown>; result: string };
+
+export type ChatMessage = { role: "user" | "assistant"; content: string; tools?: ToolCallRecord[] };
 
 export type ChatEvent =
   | { type: "text"; text: string } // 返答の文字の断片
   | { type: "tool"; name: string } // データを調べ始めた（画面に「調べています」と出す）
+  | { type: "tools"; calls: ToolCallRecord[] } // この回に調べた記録（返答の最後に 1 回）
   | { type: "done" }
   | { type: "error"; message: string };
 
 export const MAX_MESSAGES = 40;
 export const MAX_MESSAGE_LENGTH = 4000;
+export const MAX_TOOL_CALLS_PER_TURN = 10;
+export const MAX_TOOL_INPUT_LENGTH = 2000;
+export const MAX_TOOL_RESULT_LENGTH = 4000;
+export const MAX_TURNS_WITH_TOOLS = 6;
+
+const TOOL_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const TOOL_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+
+// 調べた記録を確かめる。形がおかしければ null。
+export function parseToolCalls(value: unknown): ToolCallRecord[] | null {
+  if (!Array.isArray(value) || value.length > MAX_TOOL_CALLS_PER_TURN) return null;
+  const result: ToolCallRecord[] = [];
+  for (const c of value) {
+    if (typeof c !== "object" || c === null) return null;
+    const { id, name, input, result: out } = c as Record<string, unknown>;
+    if (typeof id !== "string" || !TOOL_ID.test(id)) return null;
+    if (typeof name !== "string" || !TOOL_NAME.test(name)) return null;
+    if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+    if (JSON.stringify(input).length > MAX_TOOL_INPUT_LENGTH) return null;
+    if (typeof out !== "string" || out.length > MAX_TOOL_RESULT_LENGTH) return null;
+    result.push({ id, name, input: input as Record<string, unknown>, result: out });
+  }
+  return result;
+}
+
+// 調べた結果が長すぎるときは切り詰める（記録として送り直せる大きさにする）
+export function truncateToolResult(result: string): string {
+  const mark = "…（長いので省略）";
+  return result.length <= MAX_TOOL_RESULT_LENGTH ? result : result.slice(0, MAX_TOOL_RESULT_LENGTH - mark.length) + mark;
+}
+
+// 調べた記録は、直近 keep 回の答えの分だけを残す
+export function trimToolRecords(messages: ChatMessage[], keep = MAX_TURNS_WITH_TOOLS): ChatMessage[] {
+  let seen = 0;
+  const out = [...messages];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i];
+    if (m.role !== "assistant" || !m.tools) continue;
+    seen += 1;
+    if (seen > keep) out[i] = { role: m.role, content: m.content };
+  }
+  return out;
+}
 
 // 送られてきた会話を確かめる。形がおかしければ null。
 // user から始まり、user と assistant が交互に並び、user で終わること。
@@ -24,13 +75,21 @@ export function parseChatRequest(body: unknown): ChatMessage[] | null {
   const result: ChatMessage[] = [];
   for (const [i, m] of messages.entries()) {
     if (typeof m !== "object" || m === null) return null;
-    const { role, content } = m as { role?: unknown; content?: unknown };
+    const { role, content, tools } = m as { role?: unknown; content?: unknown; tools?: unknown };
     const expected = i % 2 === 0 ? "user" : "assistant";
     if (role !== expected) return null;
     if (typeof content !== "string") return null;
     const text = content.trim();
     if (text.length === 0 || text.length > MAX_MESSAGE_LENGTH) return null;
-    result.push({ role: expected, content: text });
+    if (tools === undefined) {
+      result.push({ role: expected, content: text });
+      continue;
+    }
+    // 調べた記録を付けられるのは、AI の答えだけ
+    if (expected !== "assistant") return null;
+    const calls = parseToolCalls(tools);
+    if (!calls) return null;
+    result.push(calls.length > 0 ? { role: expected, content: text, tools: calls } : { role: expected, content: text });
   }
   if (result[result.length - 1].role !== "user") return null;
   return result;

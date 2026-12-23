@@ -31,11 +31,13 @@ export async function POST(request: Request) {
     async start(controller) {
       const send = (event: ChatEvent) => controller.enqueue(encoder.encode(encodeChatEvent(event)));
       try {
-        const { refused } =
+        const { refused, calls } =
           selectedPlaces.length > 0
             ? await runChat(tools, messages, send, { selectedPlaces })
             : await runChat(tools, messages, send);
         if (refused) send({ type: "error", message: "この質問には答えられませんでした" });
+        // この回に調べた記録。画面が答えと一緒に持っておき、次に話しかけるときに送り直す
+        if (calls?.length) send({ type: "tools", calls });
         send({ type: "done" });
       } catch (e) {
         console.error("チャットに失敗", e);
