@@ -6,14 +6,16 @@ import { GET } from "./route";
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
 const verifyOtp = vi.fn();
+const exchangeCodeForSession = vi.fn();
 
 function request(query: string) {
   return new NextRequest(`https://app.example.com/auth/confirm${query}`);
 }
 
 beforeEach(() => {
-  vi.mocked(createClient).mockResolvedValue({ auth: { verifyOtp } } as never);
+  vi.mocked(createClient).mockResolvedValue({ auth: { verifyOtp, exchangeCodeForSession } } as never);
   verifyOtp.mockReset().mockResolvedValue({ data: {}, error: null });
+  exchangeCodeForSession.mockReset().mockResolvedValue({ data: {}, error: null });
 });
 
 describe("GET /auth/confirm", () => {
@@ -43,6 +45,29 @@ describe("GET /auth/confirm", () => {
     const res = await GET(request("?type=recovery"));
 
     expect(verifyOtp).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe("https://app.example.com/forgot-password?error=link");
+  });
+
+  it("標準のメールから戻ってきた code なら、セッションを作って新しいパスワードの画面に送る", async () => {
+    const res = await GET(request("?code=xyz"));
+
+    expect(exchangeCodeForSession).toHaveBeenCalledWith("xyz");
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toBe("https://app.example.com/reset-password");
+  });
+
+  it("code を確かめられなければ（別のブラウザで開いたときなど）、メールを送り直す画面に戻す", async () => {
+    exchangeCodeForSession.mockResolvedValue({ data: {}, error: { message: "code verifier not found" } });
+
+    const res = await GET(request("?code=xyz"));
+
+    expect(res.headers.get("location")).toBe("https://app.example.com/forgot-password?error=link");
+  });
+
+  it("Supabase がエラーで戻してきたら（期限切れなど）、メールを送り直す画面に戻す", async () => {
+    const res = await GET(request("?error=access_denied&error_code=otp_expired"));
+
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
     expect(res.headers.get("location")).toBe("https://app.example.com/forgot-password?error=link");
   });
 });

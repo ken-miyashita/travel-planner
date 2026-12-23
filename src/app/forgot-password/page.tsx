@@ -24,7 +24,7 @@ async function LinkError({ searchParams }: Pick<PageProps<"/forgot-password">, "
   if (error !== "link") return null;
   return (
     <p className="text-sm text-red-700 dark:text-red-400">
-      リンクが正しくないか、期限が切れています。もう一度メールを送ってください。
+      リンクを確かめられませんでした。期限が切れているか、メールを頼んだのとは別のブラウザで開いた可能性があります。もう一度メールを送り、同じブラウザで開いてください。
     </p>
   );
 }
