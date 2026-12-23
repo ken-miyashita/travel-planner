@@ -30,12 +30,12 @@ const COLUMN_WIDTH = 288;
 // ピンの先端から、吹き出し線を結ぶピンの頭までの高さ
 const PIN_HEAD_OFFSET = 28;
 
-const COLOR_NORMAL = { background: "#38bdf8", borderColor: "#0284c7" }; // 水色
+const COLOR_NORMAL = { background: "#f9a8d4", borderColor: "#f472b6" }; // 薄いピンク
 const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
 type Point = { x: number; y: number };
 
-// 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（水色）。
+// 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（薄いピンク）。
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -256,26 +256,6 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      <svg className="absolute inset-0 h-full w-full" aria-hidden>
-        {ordered.map((page, i) => {
-          const point = points[page.id];
-          if (!point) return null;
-          const cardMid = COLUMN_TOP + i * step - offset + layout.height / 2;
-          const cy = Math.min(Math.max(cardMid, COLUMN_TOP), COLUMN_TOP + available);
-          const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
-          return (
-            <polygon
-              key={page.id}
-              points={`${edgeX},${cy - 7} ${edgeX},${cy + 7} ${tip}`}
-              fill="rgba(255,255,255,0.92)"
-              stroke="#ef4444"
-              strokeWidth={1.5}
-              strokeLinejoin="round"
-            />
-          );
-        })}
-      </svg>
-
       {ordered.length > 0 && (
         <div
           className="absolute overflow-hidden"
@@ -299,6 +279,31 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
           )}
         </div>
       )}
+
+      <svg className="absolute inset-0 h-full w-full" aria-hidden>
+        {ordered.map((page, i) => {
+          const point = points[page.id];
+          if (!point) return null;
+          const cardMid = COLUMN_TOP + i * step - offset + layout.height / 2;
+          const cy = Math.min(Math.max(cardMid, COLUMN_TOP), COLUMN_TOP + available);
+          // 底辺を少しカードの中に入れて、カードの枠線を隠し、カードと一体に見せる
+          const baseX = edgeX - 2;
+          const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
+          return (
+            <g key={page.id}>
+              <polygon points={`${baseX},${cy - 7} ${baseX},${cy + 7} ${tip}`} fill="#ffffff" />
+              {/* 縁取りは斜めの 2 辺だけ。カードと接する辺には付けない */}
+              <polyline
+                points={`${edgeX},${cy - 7} ${tip} ${edgeX},${cy + 7}`}
+                fill="none"
+                stroke="#d4d4d8"
+                strokeWidth={1}
+                strokeLinejoin="round"
+              />
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
