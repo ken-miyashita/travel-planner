@@ -1,0 +1,46 @@
+// AI に渡すツールの権限。
+//
+// AI がいつのまにか意図しないことをできるようにならないよう、ツールごとに「何を読み書きするか」を
+// この表に書き、/api/chat は AI に渡す前に、どのツールも表に載っていて、許した権限の中に収まるかを確かめる。
+// 表に載っていないツールや、許していない権限を持つツールがあれば、AI を呼ばない。
+//
+// - 今ある権限の範囲でツールを足すときは、TOOL_PERMISSIONS に 1 行足す
+// - 新しい種類の権限を足す・チャットで許す権限を広げるときは、CHAT_ALLOWED_PERMISSIONS と、
+//   それを確かめるテスト（src/app/api/chat/route.test.ts）も変える。差分に出るので、人が気づける
+
+export type ToolPermission =
+  | "read_pages" // 保存したページと場所の要約を読む
+  | "read_trips" // 旅行・プラン・自宅を読む
+  | "write_trips" // 旅行を作る・直す
+  | "write_plans" // プランを作る・直す
+  | "delete_trips_plans" // 旅行・プランを消す（ほかの書き込みより危ないので分ける）
+  | "write_home" // 設定の自宅を書く
+  | "show_on_screen"; // 画面（会話欄・プランカード・地図）に出すだけ。データには触れない
+
+// ツールごとの権限
+export const TOOL_PERMISSIONS: Readonly<Record<string, readonly ToolPermission[]>> = {
+  // 保存したページを調べる（src/lib/chat-tools.ts）
+  search_pages: ["read_pages"],
+  count_pages: ["read_pages"],
+  get_place: ["read_pages"],
+};
+
+// AI パネルのチャット（/api/chat）で許す権限
+export const CHAT_ALLOWED_PERMISSIONS: ReadonlySet<ToolPermission> = new Set<ToolPermission>(["read_pages"]);
+
+export type ToolCheck = { ok: true } | { ok: false; error: string };
+
+// ツールが、どれも表に載っていて、許した権限の中に収まるかを確かめる
+export function checkToolPermissions(
+  tools: readonly { name: string }[],
+  allowed: ReadonlySet<ToolPermission>,
+  table: Readonly<Record<string, readonly ToolPermission[]>> = TOOL_PERMISSIONS,
+): ToolCheck {
+  for (const tool of tools) {
+    const name = typeof tool?.name === "string" ? tool.name : "（名前がない）";
+    if (!Object.hasOwn(table, name)) return { ok: false, error: `ツール ${name} の権限が表にありません` };
+    const denied = table[name].filter((p) => !allowed.has(p));
+    if (denied.length > 0) return { ok: false, error: `ツール ${name} の権限（${denied.join("・")}）は許していません` };
+  }
+  return { ok: true };
+}

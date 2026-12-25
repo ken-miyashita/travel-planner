@@ -3,6 +3,7 @@ import { encodeChatEvent, parseChatRequest, parseSelectedPlaces, type ChatEvent 
 import { createChatTools } from "@/lib/chat-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { CHAT_ALLOWED_PERMISSIONS, checkToolPermissions } from "@/lib/tool-permissions";
 
 // AI パネルからの会話。返答は NDJSON（1 行 1 つの JSON）で少しずつ返す。
 //
@@ -25,6 +26,12 @@ export async function POST(request: Request) {
   if (!selectedPlaces) return Response.json({ error: "選んだ地点の形が正しくありません" }, { status: 400 });
 
   const tools = createChatTools(supabase);
+  // AI に渡す前に、どのツールも権限の表に載っていて、チャットで許した権限の中に収まるかを確かめる（lib/tool-permissions.ts）
+  const check = checkToolPermissions(tools, CHAT_ALLOWED_PERMISSIONS);
+  if (!check.ok) {
+    console.error("AI に渡すツールの権限が正しくありません", check.error);
+    return Response.json({ error: "AI に渡すツールの設定が正しくありません" }, { status: 500 });
+  }
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
