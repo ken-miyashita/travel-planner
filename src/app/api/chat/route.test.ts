@@ -3,10 +3,15 @@ import { runChat } from "@/lib/ai";
 import { readChatEvents, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
 import { createClient } from "@/lib/supabase/server";
+import { CHAT_ALLOWED_PERMISSIONS, TOOL_PERMISSIONS } from "@/lib/tool-permissions";
 import { POST } from "./route";
 
 vi.mock("@/lib/ai", () => ({ isAiConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY), runChat: vi.fn() }));
-vi.mock("@/lib/chat-tools", () => ({ createChatTools: vi.fn(() => ["tools"]) }));
+// ツールは本物を作る（作るだけでは Supabase を読まない）。AI に渡すツールの権限を確かめるため
+vi.mock("@/lib/chat-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/chat-tools")>();
+  return { ...actual, createChatTools: vi.fn(actual.createChatTools) };
+});
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
 const getUser = vi.fn();
@@ -20,6 +25,11 @@ function request(body: unknown) {
     headers: { "content-type": "application/json" },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
+}
+
+// 最後に作ったツール（createChatTools が返したもの）
+function madeTools() {
+  return vi.mocked(createChatTools).mock.results.at(-1)?.value;
 }
 
 async function events(res: Response) {
@@ -97,7 +107,7 @@ describe("POST /api/chat", () => {
       { type: "done" },
     ]);
     expect(createChatTools).toHaveBeenCalledWith(fakeClient);
-    expect(runChat).toHaveBeenCalledWith(["tools"], conversation.messages, expect.any(Function));
+    expect(runChat).toHaveBeenCalledWith(madeTools(), conversation.messages, expect.any(Function));
   });
 
   it("AI が答えを断ったら、error を送ってから終える", async () => {
@@ -133,7 +143,7 @@ describe("POST /api/chat（地図で選んだ地点）", () => {
     const res = await POST(request({ ...conversation, selectedPlaces: ["清水寺", "金閣寺"] }));
     await events(res);
 
-    expect(runChat).toHaveBeenCalledWith(["tools"], conversation.messages, expect.any(Function), {
+    expect(runChat).toHaveBeenCalledWith(madeTools(), conversation.messages, expect.any(Function), {
       selectedPlaces: ["清水寺", "金閣寺"],
     });
   });
@@ -171,5 +181,34 @@ describe("POST /api/chat（調べた記録）", () => {
     await events(await POST(request({ messages })));
 
     expect(vi.mocked(runChat).mock.calls[0][1]).toEqual(messages);
+  });
+});
+
+describe("POST /api/chat（ツールの権限）", () => {
+  it("チャットで許す権限は、保存したページを読むことだけ", () => {
+    expect([...CHAT_ALLOWED_PERMISSIONS].sort()).toEqual(["read_pages"]);
+  });
+
+  it("AI に渡すツールは、どれも権限の表にあり、チャットで許した権限の中に収まる", async () => {
+    vi.mocked(runChat).mockResolvedValue({ refused: false });
+
+    await events(await POST(request(conversation)));
+
+    const tools = vi.mocked(runChat).mock.calls[0][0] as { name: string }[];
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) {
+      expect(Object.hasOwn(TOOL_PERMISSIONS, tool.name)).toBe(true);
+      for (const permission of TOOL_PERMISSIONS[tool.name]) expect(CHAT_ALLOWED_PERMISSIONS.has(permission)).toBe(true);
+    }
+  });
+
+  it("権限の表にないツールがあれば 500 で、AI を呼ばない", async () => {
+    vi.mocked(createChatTools).mockReturnValueOnce([{ name: "unknown_tool" }] as never);
+
+    const res = await POST(request(conversation));
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "AI に渡すツールの設定が正しくありません" });
+    expect(runChat).not.toHaveBeenCalled();
   });
 });
