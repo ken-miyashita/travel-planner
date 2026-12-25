@@ -2,10 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "../actions";
 import { requireUser } from "@/lib/auth";
+import { getHome, MAX_HOME_NAME } from "@/lib/home";
 import { ChangePasswordForm } from "./password/change-password-form";
 import { DialogButton } from "./dialog";
+import { HomeForm } from "./home/home-form";
 
-// 設定画面: アカウント名（メールアドレス）の表示、パスワード変更、ログアウト。
+// 設定画面: アカウント名（メールアドレス）の表示、自宅、パスワード変更、ログアウト。
 export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-6 px-6 py-16">
@@ -23,6 +25,7 @@ export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
 async function Account({ searchParams }: Pick<PageProps<"/settings">, "searchParams">) {
   const { user } = await requireUser();
   const { changed } = await searchParams;
+  const home = await getHome();
   return (
     <>
       {changed === "1" && <p className="text-sm text-green-700 dark:text-green-400">パスワードを変えました。</p>}
@@ -30,6 +33,7 @@ async function Account({ searchParams }: Pick<PageProps<"/settings">, "searchPar
         <h2 className="text-sm text-zinc-500">アカウント名（メールアドレス）</h2>
         <p className="break-all">{user.email}</p>
       </section>
+      <HomeForm current={home?.name ?? null} maxLength={MAX_HOME_NAME} />
       <div className="flex flex-col gap-3">
         <DialogButton label="パスワード変更" title="パスワードの変更">
           <ChangePasswordForm />
