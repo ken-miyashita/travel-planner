@@ -27,10 +27,11 @@
 | 呼び名 | コードの名前 | 何か |
 |---|---|---|
 | AI パネル | `AiPanel`（`src/app/ai-panel.tsx`） | 右に開く場所の全体 |
-| パネルの見出し | （`AiPanel` の中） | 一番上の「AI チャット」の見出しと、マイク・スピーカー・最初から のボタン |
+| パネルの見出し | （`AiPanel` の中） | 一番上の「AI チャット」の見出しと、マイク・スピーカー・最初から のボタン。プラン作りを始めると「プラン作り中」の印が付く |
 | 話題欄 | `TopicBar` | 地図で選んだ場所（話題）を並べる欄。押すと話題から外す |
 | 会話欄 | `ChatLog` | AI との会話が流れる欄 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
+| 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧のどれか |
 | 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案 |
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |
 | 旅行一覧 | `TripList` | 会話欄に出す、保存した旅行の一覧 |

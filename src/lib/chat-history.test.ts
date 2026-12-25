@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { extractToolCalls, toApiMessages } from "./chat-history";
-import type { ChatMessage, ToolCallRecord } from "./chat-protocol";
+import { extractToolCalls, shrinkToolInput, toApiMessages } from "./chat-history";
+import { MAX_TOOL_CALLS_PER_TURN, MAX_TOOL_INPUT_LENGTH, type ChatMessage, type ToolCallRecord } from "./chat-protocol";
 
 const call: ToolCallRecord = {
   id: "toolu_1",
@@ -105,5 +105,28 @@ describe("extractToolCalls", () => {
     expect(out.map((c) => c.id)).toEqual(["toolu_1"]);
     expect(out[0].result.length).toBe(4000);
     expect(out[0].result.endsWith("…（長いので省略）")).toBe(true);
+  });
+});
+
+describe("shrinkToolInput", () => {
+  it("短い入力はそのまま", () => {
+    expect(shrinkToolInput({ query: "京都" })).toEqual({ query: "京都" });
+  });
+  it("長すぎる入力は、省いた印に置き換える", () => {
+    expect(shrinkToolInput({ days: "あ".repeat(MAX_TOOL_INPUT_LENGTH) })).toEqual({ omitted: "入力が長いので省略" });
+  });
+});
+
+describe("extractToolCalls の数の上限", () => {
+  it("送り直せる数を超えたら、新しいほうを残す", () => {
+    const n = MAX_TOOL_CALLS_PER_TURN + 3;
+    const ids = Array.from({ length: n }, (_, i) => `toolu_${i}`);
+    const out = extractToolCalls(
+      ids.flatMap((id) => [
+        { role: "assistant" as const, content: [{ type: "tool_use" as const, id, name: "list_trips", input: {} }] },
+        { role: "user" as const, content: [{ type: "tool_result" as const, tool_use_id: id, content: "ok" }] },
+      ]),
+    );
+    expect(out.map((c) => c.id)).toEqual(ids.slice(3));
   });
 });

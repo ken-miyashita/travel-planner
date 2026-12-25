@@ -11,6 +11,7 @@ import {
   type TransportOption,
   type Trip,
 } from "@/lib/plan";
+import type { ChatWidget } from "@/lib/plan-events";
 import { SAMPLE_TRANSPORT_OPTIONS } from "@/lib/plan-sample";
 import { MessageBubble } from "./message-bubble";
 import { TripStatusBadge } from "./plan-card";
@@ -143,8 +144,34 @@ export function TripList({
   );
 }
 
+// AI の返答に付いてきた部品を、会話欄に出す（交通案カード・比較表・旅行一覧）。
+// 比較表と旅行一覧は id だけを持ち、中身は PlansProvider の最新の旅行とプランから引く（あとで直したら、表も変わる）
+export function ChatWidgetView({ widget }: { widget: ChatWidget }) {
+  const { trips, plans, shownTrip, shownPlan, showPlan, showTrip } = usePlans();
+  switch (widget.kind) {
+    case "transport_options":
+      return (
+        <div className="space-y-1.5">
+          {widget.options.map((o, i) => (
+            <TransportOptionCard key={o.id} option={o} mark={String.fromCharCode(65 + i)} chosen={false} />
+          ))}
+        </div>
+      );
+    case "comparison": {
+      const list = widget.planIds.flatMap((id) => plans.filter((p) => p.id === id));
+      if (list.length === 0) return null;
+      return <PlanComparisonTable trips={trips} plans={list} shownId={shownPlan?.id ?? null} onShow={showPlan} />;
+    }
+    case "trip_list": {
+      const list = widget.tripIds.flatMap((id) => trips.filter((t) => t.id === id));
+      if (list.length === 0) return <p className="text-xs text-zinc-500">保存した旅行はまだありません</p>;
+      return <TripList trips={list} plans={plans} shownTripId={shownTrip?.id ?? null} onOpen={showTrip} />;
+    }
+  }
+}
+
 // 段階 1 の見本の会話。?plan-sample で開いたときだけ、会話欄の頭に出す。
-// 段階 3 で AI とつないだら、AI の返答に付けて出すようにして、これは消す。
+// AI とつないだ後も、画面の見た目を確かめる用に残している（AI の返答に付く部品は ChatWidgetView）。
 export function SampleConversation() {
   const { sample, trips, plans, shownTrip, shownPlan, showPlan, showTrip } = usePlans();
   if (!sample) return null;

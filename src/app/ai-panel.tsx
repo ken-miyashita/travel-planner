@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type ToolCallRecord } from "@/lib/chat-protocol";
+import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/lib/voice/google";
@@ -9,7 +10,7 @@ import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateChars
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
 import { MessageBubble } from "./message-bubble";
-import { SampleConversation } from "./plan-chat-widgets";
+import { ChatWidgetView, SampleConversation } from "./plan-chat-widgets";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
@@ -27,8 +28,12 @@ import { useSelectedPlaces } from "./selected-places";
 // 読み上げる文に地図のピンの地名があれば、言う 0.5 秒前から言い終えた 2 秒後まで、そのピンを目立たせる。
 //
 // 読み上げは Google の声（Chirp 3: HD、段階 3）。音声を受け取れなかった文は飛ばして、知らせる。
+//
+// プラン作り（docs/plan-develop-interactive-planning.md の段階 3）: AI のツールが送ってくる出来事のうち、
+// 旅行とプランの変更は PlansProvider に渡し（プランカードと地図の経路が変わる）、
+// 会話欄の部品（交通案カード・比較表・旅行一覧）は、その回の AI の返答に付けて、返答のすぐ下に出す。
 
-type Status = "idle" | "waiting" | "tool";
+type Status = "idle" | "waiting" | "tool" | "planning_tool";
 type Source = "voice" | "text";
 
 // 進行中の 1 往復
@@ -40,7 +45,11 @@ type Turn = {
   sentenceBuffer: string; // 読み上げ待ちの、文の途中まで
   toldTool: boolean;
   calls: ToolCallRecord[]; // この回に AI が調べた記録（返答の最後に届く）
+  widgets: ChatWidget[]; // この回の返答に付ける、会話欄の部品
 };
+
+// 返答のない回に部品だけが出たときの、返答の文（会話は user と assistant が交互で、文が空ではいけない）
+const WIDGETS_ONLY_REPLY = "画面に出しました。";
 
 // 最後の確定した文字起こしから、これだけ黙ったら話し終わりとみなす
 const END_OF_SPEECH_MS = 900;
@@ -52,7 +61,7 @@ const noopSubscribe = () => () => {};
 export function AiPanel() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [turn, setTurn] = useState<{ user: string; reply: string } | null>(null);
+  const [turn, setTurn] = useState<{ user: string; reply: string; widgets: ChatWidget[] } | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -63,7 +72,7 @@ export function AiPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
-  const { sample } = usePlans();
+  const { sample, planning, applyEvent } = usePlans();
   const {
     selectedIds: selectedPlaces,
     toggle: toggleSelected,
@@ -147,8 +156,8 @@ export function AiPanel() {
     turnRef.current = null;
     t.controller.abort();
     const partial = t.answer.trim();
-    if (partial) {
-      commit([...messagesRef.current, { role: "user", content: t.user }, { role: "assistant", content: partial }]);
+    if (partial || t.widgets.length > 0) {
+      commit([...messagesRef.current, { role: "user", content: t.user }, withWidgets({ role: "assistant", content: partial || WIDGETS_ONLY_REPLY }, t.widgets)]);
     } else if (t.source === "voice") {
       carryRef.current = t.user;
     } else {
@@ -172,16 +181,17 @@ export function AiPanel() {
       sentenceBuffer: "",
       toldTool: false,
       calls: [],
+      widgets: [],
     };
     turnRef.current = t;
     lastSpokenRef.current = "";
-    setTurn({ user: content, reply: "" });
+    setTurn({ user: content, reply: "", widgets: [] });
     setError(null);
     setStatus("waiting");
     if (source === "text") setInput("");
 
-    // 調べた記録は、直近の数回分だけを送る（大きくなりすぎないように）
-    const history: ChatMessage[] = trimToolRecords([...messagesRef.current, { role: "user", content }]);
+    // 調べた記録は、直近の数回分だけを送る（大きくなりすぎないように）。会話欄の部品は画面の中だけのものなので送らない
+    const history: ChatMessage[] = trimToolRecords([...messagesRef.current, { role: "user", content }]).map(withoutWidgets);
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -197,13 +207,20 @@ export function AiPanel() {
         if (turnRef.current !== t) return; // 割り込まれた
         if (event.type === "text") {
           t.answer += event.text;
-          setTurn({ user: content, reply: t.answer });
+          setTurn({ user: content, reply: t.answer, widgets: t.widgets });
           setStatus("idle");
           const { sentences, rest } = takeSentences(t.sentenceBuffer + event.text);
           t.sentenceBuffer = rest;
           sentences.forEach(speak);
+        } else if (isPlanEvent(event)) {
+          if (event.type === "widget") {
+            t.widgets = [...t.widgets, event.widget];
+            setTurn({ user: content, reply: t.answer, widgets: t.widgets });
+          } else {
+            applyEvent(event);
+          }
         } else if (event.type === "tool") {
-          setStatus("tool");
+          setStatus(PLANNING_TOOL_NAMES.has(event.name) ? "planning_tool" : "tool");
           if (!t.answer.trim() && !t.toldTool) {
             t.toldTool = true;
             speak("調べています。");
@@ -222,11 +239,12 @@ export function AiPanel() {
 
     turnRef.current = null;
     if (t.sentenceBuffer.trim()) speak(t.sentenceBuffer.trim());
-    const answer = t.answer.trim();
+    const answer = t.answer.trim() || (t.widgets.length > 0 ? WIDGETS_ONLY_REPLY : "");
     if (answer) {
       // 調べた記録は答えと一緒に持っておく。次に話しかけるとき、AI は前に自分が調べたことが分かる
       const reply: ChatMessage = t.calls.length > 0 ? { role: "assistant", content: answer, tools: t.calls } : { role: "assistant", content: answer };
-      commit([...history.slice(0, -1), { role: "user", content }, reply]);
+      // 前の回の部品も会話欄に残したいので、送った分（部品を外したもの）ではなく、持っている会話に足す
+      commit([...messagesRef.current, { role: "user", content }, withWidgets(reply, t.widgets)]);
     } else if (source === "text") {
       // 返答がなかったときは、送った言葉を入力欄に戻す（会話は user と assistant が交互でないといけない）
       setInput(content);
@@ -376,7 +394,14 @@ export function AiPanel() {
           }`}
         >
           <header className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-            <h2 className="text-sm font-bold">AI チャット</h2>
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              AI チャット
+              {planning && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">
+                  プラン作り中
+                </span>
+              )}
+            </h2>
             <div className="flex items-center gap-2">
               {voiceSupported && (
                 <>
@@ -442,20 +467,22 @@ export function AiPanel() {
               <p className="text-zinc-500">
                 {selectedPlaces.length > 0
                   ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
-                  : `保存した場所について${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「タグで多いのは？」`}
+                  : `保存した場所について${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「京都で保存した場所はどこ？」「前に作った旅行を見せて」`}
               </p>
             )}
             {!voiceSupported && (
               <p className="text-xs text-zinc-500">このブラウザでは声のやり取りを使えません。パソコンの Chrome で開いてください。</p>
             )}
             {messages.map((m, i) => (
-              <MessageBubble key={i} role={m.role} text={m.content} />
+              <Fragment key={i}>
+                <MessageBubble role={m.role} text={m.content} />
+                {m.widgets?.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
+              </Fragment>
             ))}
             {turn && <MessageBubble role="user" text={turn.user} />}
             {turn?.reply && <MessageBubble role="assistant" text={turn.reply} />}
-            {status !== "idle" && (
-              <p className="text-xs text-zinc-500">{status === "tool" ? "保存したデータを調べています…" : "考えています…"}</p>
-            )}
+            {turn?.widgets.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
+            {status !== "idle" && <p className="text-xs text-zinc-500">{STATUS_TEXT[status]}</p>}
             {heard && <MessageBubble role="user" text={heard} draft />}
             {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             <div ref={bottomRef} />
@@ -474,6 +501,23 @@ export function AiPanel() {
       )}
     </>
   );
+}
+
+const STATUS_TEXT: Record<Exclude<Status, "idle">, string> = {
+  waiting: "考えています…",
+  tool: "保存したデータを調べています…",
+  planning_tool: "プランを作っています…",
+};
+
+function withWidgets(message: ChatMessage, widgets: ChatWidget[]): ChatMessage {
+  return widgets.length > 0 ? { ...message, widgets } : message;
+}
+
+function withoutWidgets(message: ChatMessage): ChatMessage {
+  if (!message.widgets) return message;
+  const { widgets: _omit, ...rest } = message;
+  void _omit;
+  return rest;
 }
 
 // 話題欄: 地図で選んだ場所を並べる。押すと話題から外す

@@ -271,3 +271,28 @@ async function touchTrip(supabase: Awaited<ReturnType<typeof requireUser>>["supa
   const { error } = await supabase.from("trips").update({ updated_at: now() }).eq("id", tripId);
   if (error) console.error(`旅行の更新日時を変えられませんでした: ${error.message}`);
 }
+
+// 指定したプランと、その旅行をまとめて読む（比較表で、旅行をまたいで比べるときにも使う）。
+// 見つからない id は飛ばす
+export async function getPlansWithTrips(planIds: string[]): Promise<{ trips: StoredTrip[]; plans: Plan[] }> {
+  if (planIds.length === 0) return { trips: [], plans: [] };
+  const { supabase } = await requireUser();
+  const plans = await supabase.from("plans").select(PLAN_COLUMNS).in("id", planIds);
+  if (plans.error) throw new Error(`プランを読めませんでした: ${plans.error.message}`);
+  const found = (plans.data as PlanRow[]).map(toPlan);
+  // 頼まれた順に並べる
+  found.sort((a, b) => planIds.indexOf(a.id) - planIds.indexOf(b.id));
+  const tripIds = [...new Set(found.map((p) => p.tripId))];
+  if (tripIds.length === 0) return { trips: [], plans: [] };
+  const trips = await supabase.from("trips").select(TRIP_COLUMNS).in("id", tripIds);
+  if (trips.error) throw new Error(`旅行を読めませんでした: ${trips.error.message}`);
+  return { trips: (trips.data as TripRow[]).map(toTrip), plans: found };
+}
+
+// 本人のすべてのプランを読む（旅行一覧で、旅行ごとのプランの数と決定したプランを出すため）
+export async function listAllPlans(): Promise<Plan[]> {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.from("plans").select(PLAN_COLUMNS).order("created_at", { ascending: true });
+  if (error) throw new Error(`プランを読めませんでした: ${error.message}`);
+  return (data as PlanRow[]).map(toPlan);
+}

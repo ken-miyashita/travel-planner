@@ -1,6 +1,7 @@
 import { isAiConfigured, runChat } from "@/lib/ai";
 import { encodeChatEvent, parseChatRequest, parseSelectedPlaces, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
+import { createPlanningTools } from "@/lib/planning-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { CHAT_ALLOWED_PERMISSIONS, checkToolPermissions } from "@/lib/tool-permissions";
@@ -25,7 +26,10 @@ export async function POST(request: Request) {
   const selectedPlaces = parseSelectedPlaces(body);
   if (!selectedPlaces) return Response.json({ error: "選んだ地点の形が正しくありません" }, { status: 400 });
 
-  const tools = createChatTools(supabase);
+  // プランのツールは、結果を画面にも送る。送り先（返答のストリーム）はまだないので、できたらそこへ回す
+  let emit: (event: ChatEvent) => void = () => {};
+  // 保存したページを調べるツールと、旅行プランを作るツール
+  const tools = [...createChatTools(supabase), ...createPlanningTools(supabase, (event) => emit(event))];
   // AI に渡す前に、どのツールも権限の表に載っていて、チャットで許した権限の中に収まるかを確かめる（lib/tool-permissions.ts）
   const check = checkToolPermissions(tools, CHAT_ALLOWED_PERMISSIONS);
   if (!check.ok) {
@@ -37,6 +41,7 @@ export async function POST(request: Request) {
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: ChatEvent) => controller.enqueue(encoder.encode(encodeChatEvent(event)));
+      emit = send;
       try {
         const { refused, calls } =
           selectedPlaces.length > 0

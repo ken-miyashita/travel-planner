@@ -1,3 +1,5 @@
+import type { ChatWidget, PlanEvent } from "./plan-events";
+
 // AI パネル（ブラウザ）と /api/chat（サーバー）のやり取りの形。両方から使う。
 //
 // ブラウザは、それまでの会話を送る。サーバーは、返答を少しずつ
@@ -10,14 +12,16 @@
 // AI がツールで調べた記録 1 つ。id は Claude API のツール呼び出しの id
 export type ToolCallRecord = { id: string; name: string; input: Record<string, unknown>; result: string };
 
-export type ChatMessage = { role: "user" | "assistant"; content: string; tools?: ToolCallRecord[] };
+// widgets は、AI の返答と一緒に会話欄に出す部品（プラン作り）。画面の中だけで持ち、サーバーには送らない
+export type ChatMessage = { role: "user" | "assistant"; content: string; tools?: ToolCallRecord[]; widgets?: ChatWidget[] };
 
 export type ChatEvent =
   | { type: "text"; text: string } // 返答の文字の断片
   | { type: "tool"; name: string } // データを調べ始めた（画面に「調べています」と出す）
   | { type: "tools"; calls: ToolCallRecord[] } // この回に調べた記録（返答の最後に 1 回）
   | { type: "done" }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | PlanEvent; // プラン作りの出来事（plan-events.ts）
 
 export const MAX_MESSAGES = 40;
 export const MAX_MESSAGE_LENGTH = 4000;
