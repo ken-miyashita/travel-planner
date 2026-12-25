@@ -51,7 +51,7 @@ export async function extractPlaces(page: { url: string; pageTitle: string | nul
   return { main_place: main, places: unique };
 }
 
-// チャットパネルの会話。保存したデータを読むツールを使って答える（docs/plan-develop-voice.md）。
+// AI パネルの会話。保存したデータを読むツールを使って答える（docs/plan-develop-voice.md）。
 // あとで声で読み上げるので、話し言葉で短く、記号や箇条書きを使わずに答えてもらう。
 //
 // 調べずに答えてから「データを見ていませんでした」と謝ることが多かったので、

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type ToolCallRecord } from "@/lib/chat-protocol";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
@@ -8,13 +8,18 @@ import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
+import { MessageBubble } from "./message-bubble";
+import { SampleConversation } from "./plan-chat-widgets";
+import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
-// 「AI と話す」ボタンと、右側に開くチャットパネル（docs/plan-develop-voice.md の段階 1・2）。
+// 右上の「AI チャット」ボタンと、右側に開く AI パネル（docs/plan-develop-voice.md の段階 1・2）。
+// 部品の呼び名は docs/ui-components.md の「AI パネル」に合わせる。上から、パネルの見出し・話題欄・
+// 会話欄・入力欄が並ぶ。プランカードは AI パネルではなく、地図画面の左の列に出す。
 // 地図の画面とは切り離した 1 つの部品にして、会話の状態もこの中に持つ。
 // ほかの画面にも出すときは、layout.tsx に移す。
 //
-// 声のやり取り（段階 2）: パネルを開くとマイクがつく。話した途中の文字をパネルに出し、
+// 声のやり取り（段階 2）: パネルを開くとマイクがつく。話した途中の文字を会話欄に出し、
 // 少し黙ったら送る。返答は文ができたところから読み上げる。読み上げ中に話しかけると止まる。
 // 音声認識と読み上げは lib/voice/types.ts の入口だけを使うので、段階 3 で中身を替えられる。
 //
@@ -44,7 +49,7 @@ const ECHO_GRACE_MS = 1500;
 
 const noopSubscribe = () => () => {};
 
-export function ChatPanel() {
+export function AiPanel() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [turn, setTurn] = useState<{ user: string; reply: string } | null>(null);
@@ -58,6 +63,7 @@ export function ChatPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
+  const { sample } = usePlans();
   const {
     selectedIds: selectedPlaces,
     toggle: toggleSelected,
@@ -428,29 +434,11 @@ export function ChatPanel() {
             </div>
           </header>
 
-          <div className="border-b border-zinc-200 px-4 py-2 text-xs dark:border-zinc-800">
-            {selectedPlaces.length === 0 ? (
-              <p className="text-zinc-500">地図のピンを押して選ぶと、その場所を話題にできます</p>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-zinc-500">話題:</span>
-                {selectedPlaces.map((place) => (
-                  <button
-                    key={place}
-                    type="button"
-                    onClick={() => toggleSelected(place)}
-                    title="話題から外す"
-                    className="rounded-full bg-red-50 px-2 py-0.5 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300"
-                  >
-                    {place} ×
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <TopicBar places={selectedPlaces} onRemove={toggleSelected} />
 
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed">
-            {messages.length === 0 && !turn && !heard && (
+          <ChatLog>
+            <SampleConversation />
+            {messages.length === 0 && !turn && !heard && !sample && (
               <p className="text-zinc-500">
                 {selectedPlaces.length > 0
                   ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
@@ -461,65 +449,109 @@ export function ChatPanel() {
               <p className="text-xs text-zinc-500">このブラウザでは声のやり取りを使えません。パソコンの Chrome で開いてください。</p>
             )}
             {messages.map((m, i) => (
-              <Bubble key={i} role={m.role} text={m.content} />
+              <MessageBubble key={i} role={m.role} text={m.content} />
             ))}
-            {turn && <Bubble role="user" text={turn.user} />}
-            {turn?.reply && <Bubble role="assistant" text={turn.reply} />}
+            {turn && <MessageBubble role="user" text={turn.user} />}
+            {turn?.reply && <MessageBubble role="assistant" text={turn.reply} />}
             {status !== "idle" && (
               <p className="text-xs text-zinc-500">{status === "tool" ? "保存したデータを調べています…" : "考えています…"}</p>
             )}
-            {heard && <Bubble role="user" text={heard} draft />}
+            {heard && <MessageBubble role="user" text={heard} draft />}
             {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
             <div ref={bottomRef} />
-          </div>
+          </ChatLog>
 
-          <form onSubmit={onSubmit} className="flex gap-2 border-t border-zinc-200 p-3 dark:border-zinc-800">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={onKeyDown}
-              rows={2}
-              placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
-              className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
-            />
-            {busy ? (
-              <button
-                type="button"
-                onClick={interrupt}
-                className="self-end rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
-              >
-                止める
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={!input.trim()}
-                className="self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
-              >
-                送信
-              </button>
-            )}
-          </form>
+          <ChatInput
+            value={input}
+            onChange={setInput}
+            onSubmit={onSubmit}
+            onKeyDown={onKeyDown}
+            placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
+            busy={busy}
+            onStop={interrupt}
+          />
         </aside>
       )}
     </>
   );
 }
 
-function Bubble({ role, text, draft = false }: { role: ChatMessage["role"]; text: string; draft?: boolean }) {
+// 話題欄: 地図で選んだ場所を並べる。押すと話題から外す
+function TopicBar({ places, onRemove }: { places: string[]; onRemove: (place: string) => void }) {
   return (
-    <div className={role === "user" ? "flex justify-end" : "flex justify-start"}>
-      <p
-        className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${
-          draft
-            ? "border border-dashed border-zinc-400 text-zinc-500"
-            : role === "user"
-              ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-              : "bg-zinc-100 dark:bg-zinc-800"
-        }`}
-      >
-        {text}
-      </p>
+    <div className="border-b border-zinc-200 px-4 py-2 text-xs dark:border-zinc-800">
+      {places.length === 0 ? (
+        <p className="text-zinc-500">地図のピンを押して選ぶと、その場所を話題にできます</p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-zinc-500">話題:</span>
+          {places.map((place) => (
+            <button
+              key={place}
+              type="button"
+              onClick={() => onRemove(place)}
+              title="話題から外す"
+              className="rounded-full bg-red-50 px-2 py-0.5 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300"
+            >
+              {place} ×
+            </button>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+// 会話欄: AI との会話が流れる欄
+function ChatLog({ children }: { children: ReactNode }) {
+  return <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed">{children}</div>;
+}
+
+// 入力欄: 文字を打って送る。AI が答えている間は「止める」
+function ChatInput({
+  value,
+  onChange,
+  onSubmit,
+  onKeyDown,
+  placeholder,
+  busy,
+  onStop,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: (e: FormEvent) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  placeholder: string;
+  busy: boolean;
+  onStop: () => void;
+}) {
+  return (
+    <form onSubmit={onSubmit} className="flex gap-2 border-t border-zinc-200 p-3 dark:border-zinc-800">
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        rows={2}
+        placeholder={placeholder}
+        className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+      />
+      {busy ? (
+        <button
+          type="button"
+          onClick={onStop}
+          className="self-end rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
+        >
+          止める
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={!value.trim()}
+          className="self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
+        >
+          送信
+        </button>
+      )}
+    </form>
   );
 }

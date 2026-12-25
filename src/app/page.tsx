@@ -1,21 +1,26 @@
 import { Suspense } from "react";
-import { ChatPanel } from "./chat-panel";
+import { AiPanel } from "./ai-panel";
 import { Menu } from "./menu";
+import { PlanCard } from "./plan-card";
+import { PlansProvider } from "./plans";
 import { SavedPagesMap, type MapPage } from "./saved-pages-map";
 import { SelectedPlacesProvider } from "./selected-places";
 import { listSavedPages } from "@/lib/saved-pages";
 
-// メイン画面: ウインドウいっぱいの地図。左上にメニュー、右下に AI チャットのボタンだけを置く。
+// 地図画面: ウインドウいっぱいの地図。左上にメニュー、右上に AI チャットボタンを置く（docs/ui-components.md）。
 export default function Home() {
   return (
     <main className="fixed inset-0">
-      {/* 地図で選んだ場所を、チャットパネルでも話題にする */}
+      {/* 地図で選んだ場所を、AI パネルでも話題にする。プランは、左の列のプランカードと地図の経路の両方に出す */}
       <SelectedPlacesProvider>
-        <Suspense fallback={<p className="p-6 pt-20 text-zinc-500">読み込み中…</p>}>
-          <MapSection />
-        </Suspense>
-        <Menu />
-        <ChatPanel />
+        <PlansProvider>
+          <Suspense fallback={<p className="p-6 pt-20 text-zinc-500">読み込み中…</p>}>
+            <MapSection />
+          </Suspense>
+          <PlanCard />
+          <Menu />
+          <AiPanel />
+        </PlansProvider>
       </SelectedPlacesProvider>
     </main>
   );

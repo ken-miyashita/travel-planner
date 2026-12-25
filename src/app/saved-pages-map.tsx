@@ -16,6 +16,8 @@ import {
   type ExitingItem,
 } from "@/lib/popup-animation";
 import { POPUP_GAP, clampScroll, layoutPopups, sortByY } from "@/lib/popup-layout";
+import { PlanRoute, RouteLegend } from "./plan-route";
+import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
 // 地図の 1 ピン = 1 つの場所（同じ地名で保存したページをまとめたもの）
@@ -33,7 +35,8 @@ const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 const JAPAN = { lat: 36.2, lng: 138.25 };
 
-// ポップアップ列の位置（左上のメニューボタンの下から、画面の下まで）
+// 左の列の位置（左上のメニューボタンの下から、画面の下まで）。上にプランカード、その下にポップアップ列を並べる。
+// プランカード（plan-card.tsx）の位置と幅も、これにそろえている
 const COLUMN_LEFT = 16;
 const COLUMN_TOP = 64;
 const COLUMN_BOTTOM = 16;
@@ -52,7 +55,7 @@ type ClusterHover = (item: TooltipItem | null) => void;
 
 // 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（ピンク）。
 // 選んだ場所のポップアップを左に並べ、吹き出し線でピンと結ぶ。
-// 選んでいる場所はチャットパネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
+// 選んでいる場所は AI パネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const { selectedIds, toggle, highlightedIds, registerPlaceNames } = useSelectedPlaces();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -101,7 +104,9 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
             onHover={setHoveredId}
             onClusterHover={setClusterTip}
           />
+          <PlanRoute />
         </Map>
+        <RouteLegend />
       </div>
       <HoverTooltip items={tooltipItems} />
       <PopupLayer selected={selectedPages} onClose={toggle} />
@@ -644,7 +649,10 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
 
   const rows = useMemo(() => withExiting(ordered, Object.values(exiting)), [ordered, exiting]);
 
-  const available = Math.max(0, layoutHeight - COLUMN_TOP - COLUMN_BOTTOM);
+  // プランカードが出ていれば、その下から並べる
+  const { planCardHeight } = usePlans();
+  const columnTop = COLUMN_TOP + (planCardHeight > 0 ? planCardHeight + POPUP_GAP : 0);
+  const available = Math.max(0, layoutHeight - columnTop - COLUMN_BOTTOM);
   const layout = layoutPopups(rows.length, available);
   const offset = clampScroll(scroll, layout.maxScroll);
   const step = layout.height + POPUP_GAP;
@@ -667,7 +675,7 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
       {rows.length > 0 && (
         <div
           className="absolute overflow-hidden"
-          style={{ left: COLUMN_LEFT, top: COLUMN_TOP, bottom: COLUMN_BOTTOM, width: COLUMN_WIDTH }}
+          style={{ left: COLUMN_LEFT, top: columnTop, bottom: COLUMN_BOTTOM, width: COLUMN_WIDTH }}
           onWheel={(e) => scrollBy(e.deltaY)}
         >
           {rows.map((row) => {
@@ -694,8 +702,8 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
           const point = points[row.item.id];
           const a = anim[row.item.id];
           if (!point || a.opacity <= 0) return null;
-          const cardMid = COLUMN_TOP + a.top + a.height / 2;
-          const cy = Math.min(Math.max(cardMid, COLUMN_TOP), COLUMN_TOP + available);
+          const cardMid = columnTop + a.top + a.height / 2;
+          const cy = Math.min(Math.max(cardMid, columnTop), columnTop + available);
           // 底辺を少しカードの中に入れて、カードの枠線を隠し、カードと一体に見せる
           const baseX = edgeX - 2;
           const tip = `${point.x},${point.y - PIN_HEAD_OFFSET}`;
