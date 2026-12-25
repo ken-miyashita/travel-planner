@@ -4,7 +4,7 @@ import { createChatTools } from "@/lib/chat-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
-// チャットパネルからの会話。返答は NDJSON（1 行 1 つの JSON）で少しずつ返す。
+// AI パネルからの会話。返答は NDJSON（1 行 1 つの JSON）で少しずつ返す。
 //
 // 画面から同じサイトに fetch するので、ログインは cookie のセッションで確かめる。
 // requireUser() は未ログインなら /login に転送するが、fetch には転送ではなく 401 を返したいので、

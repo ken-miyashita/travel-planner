@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
-// 地図で選んでいる場所（地名の一覧）。地図とチャットパネルの両方から使うので、共通の親に置く
+// 地図で選んでいる場所（地名の一覧）。地図と AI パネルの両方から使うので、共通の親に置く
 // （docs/plan-develop-voice.md の段階 4）。地図のピンの id は地名そのもの。
 //
 // あわせて、AI が読み上げている地名のピンを目立たせるための値も、ここで分け合う。

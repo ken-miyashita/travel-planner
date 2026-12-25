@@ -1,5 +1,5 @@
 // Google の声（Chirp 3: HD）で読み上げる（docs/plan-develop-voice.md の段階 3）。
-// lib/voice/types.ts の Speaker の形で、チャットパネルから使う。
+// lib/voice/types.ts の Speaker の形で、AI パネルから使う。
 //
 // 文ごとに /api/tts に頼んで MP3 を受け取り、順に鳴らす。頼むのは文を積んだときなので、
 // 前の文を鳴らしている間に次の文の音声が届き、つなぎ目で待たずに済む。

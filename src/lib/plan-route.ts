@@ -1,0 +1,55 @@
+// 地図に描く経路の見た目（docs/plan-develop-interactive-planning.md の「地図では、日ごとに色を変え、プランは 1 つずつ出す」）。
+// 色は日ごと、線の形は交通手段。車は実線、電車は点線、飛行機は弧。
+
+import type { LatLng, TransportMode } from "./plan";
+
+// 日ごとの色。隣り合う日が、色の違いが見分けにくい人にも分かれるよう、明るさも変えている
+export const DAY_COLORS = ["#2563eb", "#ea580c", "#7c3aed", "#0d9488", "#be185d", "#4d7c0f"];
+
+export function dayColor(dayIndex: number): string {
+  return DAY_COLORS[dayIndex % DAY_COLORS.length];
+}
+
+export type LineShape = "solid" | "dashed" | "arc";
+
+export function legShape(mode: TransportMode): LineShape {
+  switch (mode) {
+    case "car":
+    case "rental_car":
+      return "solid";
+    case "train":
+      return "dashed";
+    case "plane":
+      return "arc";
+  }
+}
+
+// 2 点を結ぶ弧の点を返す。進む向きの左側にふくらませる。
+// 地図の縮尺の違いは気にせず、緯度経度の上でそのまま曲げる（見た目の目印なので十分）
+export function arcPoints(from: LatLng, to: LatLng, segments = 32, bulge = 0.2): LatLng[] {
+  const dLat = to.lat - from.lat;
+  const dLng = to.lng - from.lng;
+  // 中点から、2 点を結ぶ線に直角な向きへずらした点を制御点にする
+  const control = {
+    lat: (from.lat + to.lat) / 2 + dLng * bulge,
+    lng: (from.lng + to.lng) / 2 - dLat * bulge,
+  };
+  const points: LatLng[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = (1 - t) * (1 - t);
+    const b = 2 * (1 - t) * t;
+    const c = t * t;
+    points.push({
+      lat: a * from.lat + b * control.lat + c * to.lat,
+      lng: a * from.lng + b * control.lng + c * to.lng,
+    });
+  }
+  return points;
+}
+
+// 1 区間の線の点。飛行機は、出発と到着を結ぶ弧にする
+export function legLine(mode: TransportMode, path: LatLng[]): LatLng[] {
+  if (legShape(mode) === "arc" && path.length >= 2) return arcPoints(path[0], path[path.length - 1]);
+  return path;
+}

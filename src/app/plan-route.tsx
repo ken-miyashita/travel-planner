@@ -1,0 +1,124 @@
+"use client";
+
+import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
+import { useEffect } from "react";
+import { planPoints, type Lodging, type Spot } from "@/lib/plan";
+import { dayColor, legLine, legShape } from "@/lib/plan-route";
+import { usePlans } from "./plans";
+
+// 地図の上のプランの表示（docs/ui-components.md）: 経路・出発地点マーク・宿マーク・凡例。
+// 地図に出すのは、プランカードに出しているプラン 1 つだけ。
+
+// 左の列（プランカードとポップアップ、幅 18rem）と、右の AI パネル（幅 28rem）に経路が隠れないように空ける
+const FIT_PADDING = { top: 96, right: 480, bottom: 96, left: 336 };
+
+// 経路: 色は日ごと、線の形は交通手段（車は実線、電車は点線、飛行機は弧）。<Map> の中に置く
+export function PlanRoute() {
+  const map = useMap();
+  const { shownTrip, shownPlan } = usePlans();
+
+  useEffect(() => {
+    if (!map || !shownPlan || !shownTrip) return;
+    const lines: google.maps.Polyline[] = [];
+    shownPlan.days.forEach((day, i) => {
+      const color = dayColor(i);
+      for (const leg of day.legs) {
+        const shape = legShape(leg.mode);
+        const path = legLine(leg.mode, leg.path);
+        // 下に白い縁を敷いて、地図の道や線路の上でも線が見えるようにする
+        lines.push(new google.maps.Polyline({ map, path, strokeColor: "#ffffff", strokeOpacity: 0.9, strokeWeight: 9, zIndex: 1, clickable: false }));
+        lines.push(
+          new google.maps.Polyline({
+            map,
+            path,
+            strokeColor: color,
+            strokeOpacity: shape === "dashed" ? 0 : 0.95,
+            strokeWeight: shape === "arc" ? 4 : 5,
+            zIndex: 2,
+            clickable: false,
+            // 点線は、短い線の記号を一定の間隔で並べて描く
+            icons:
+              shape === "dashed"
+                ? [{ icon: { path: "M 0,-1 0,1", strokeColor: color, strokeOpacity: 1, strokeWeight: 5, scale: 3 }, offset: "0", repeat: "16px" }]
+                : undefined,
+          }),
+        );
+      }
+    });
+
+    // プランを切り替えたら、経路の全体が見えるように動かす
+    const bounds = new google.maps.LatLngBounds();
+    for (const p of planPoints(shownTrip, shownPlan)) bounds.extend(p);
+    map.fitBounds(bounds, FIT_PADDING);
+
+    return () => lines.forEach((line) => line.setMap(null));
+  }, [map, shownTrip, shownPlan]);
+
+  if (!shownPlan || !shownTrip) return null;
+  return (
+    <>
+      <OriginMarker spot={shownTrip.origin} />
+      {shownPlan.days.map((day, i) => day.lodging && <LodgingMarker key={i} lodging={day.lodging} night={i + 1} />)}
+    </>
+  );
+}
+
+// 出発地点マーク
+function OriginMarker({ spot }: { spot: Spot }) {
+  return (
+    <AdvancedMarker position={spot} title={`出発: ${spot.name}`} zIndex={3}>
+      <div className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-zinc-900 text-white shadow">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3 11l9-7 9 7M5 10v10h14V10" />
+        </svg>
+      </div>
+    </AdvancedMarker>
+  );
+}
+
+// 宿マーク: 泊まる場所。宿を選んでいれば宿の名前、まだなら地域の名前を出す
+function LodgingMarker({ lodging, night }: { lodging: Lodging; night: number }) {
+  const name = lodging.hotel?.name ?? lodging.name;
+  return (
+    <AdvancedMarker position={lodging} title={`${night} 泊目: ${name}`} zIndex={3}>
+      <div className="flex items-center gap-1 rounded-md border-2 border-zinc-900 bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-900 shadow">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3 18V7M3 14h18v4M7 13v-2h6v2" />
+        </svg>
+        {night} 泊目
+      </div>
+    </AdvancedMarker>
+  );
+}
+
+// 凡例: 地図の下の、左の列のすぐ右に、日ごとの色と交通手段ごとの線の形を出す。<Map> の外に置く
+export function RouteLegend() {
+  const { shownPlan } = usePlans();
+  if (!shownPlan) return null;
+  return (
+    <div
+      aria-label="経路の凡例"
+      className="pointer-events-none absolute bottom-8 left-[320px] z-10 space-y-1.5 rounded-lg bg-white/95 px-3 py-2 text-xs text-zinc-900 shadow-md"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {shownPlan.days.map((_, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <span aria-hidden className="inline-block h-1 w-6 rounded" style={{ background: dayColor(i) }} />
+            {i + 1} 日目
+          </span>
+        ))}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="flex items-center gap-1">
+          <span aria-hidden className="inline-block w-6 border-t-[3px] border-zinc-600" />車
+        </span>
+        <span className="flex items-center gap-1">
+          <span aria-hidden className="inline-block w-6 border-t-[3px] border-dashed border-zinc-600" />電車
+        </span>
+        <span className="flex items-center gap-1">
+          <span aria-hidden className="inline-block h-2 w-6 rounded-t-full border-[2.5px] border-b-0 border-zinc-600" />飛行機
+        </span>
+      </div>
+    </div>
+  );
+}

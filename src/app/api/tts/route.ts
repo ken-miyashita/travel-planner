@@ -2,7 +2,7 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { isTtsConfigured, parseTtsRequest, synthesizeSpeech } from "@/lib/tts";
 
-// チャットパネルの読み上げ（Google の声）。1 文を受け取り、MP3 を返す。
+// AI パネルの読み上げ（Google の声）。1 文を受け取り、MP3 を返す。
 // ログインは /api/chat と同じく cookie のセッションで確かめ、未ログインなら 401 を返す。
 export async function POST(request: Request) {
   if (!getSupabaseEnv()) return Response.json({ error: "サーバーの Supabase 設定がありません" }, { status: 500 });
