@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { trimToolRecords, truncateToolResult, type ChatMessage, type ToolCallRecord } from "./chat-protocol";
+import { MAX_TOOL_CALLS_PER_TURN, MAX_TOOL_INPUT_LENGTH, trimToolRecords, truncateToolResult, type ChatMessage, type ToolCallRecord } from "./chat-protocol";
 
 // 画面の会話（文字＋調べた記録）と、Claude API に渡す会話（ツールの呼び出しと結果のブロック）を行き来する。
 
@@ -40,6 +40,7 @@ function resultText(content: unknown): string {
 
 // Tool Runner が進めた会話から、この回に調べた記録（呼び出しと、その結果）を取り出す。
 // 結果が見つからない呼び出し（途中で止まったものなど）は含めない。
+// 送り直せる数（MAX_TOOL_CALLS_PER_TURN）を超えたら、後ろ（新しいほう）を残す。プラン作りでは 1 回に何度も呼ぶことがある
 export function extractToolCalls(messages: ApiMessage[]): ToolCallRecord[] {
   const calls = new Map<string, { name: string; input: Record<string, unknown> }>();
   const results = new Map<string, string>();
@@ -58,7 +59,13 @@ export function extractToolCalls(messages: ApiMessage[]): ToolCallRecord[] {
   for (const [id, call] of calls) {
     const result = results.get(id);
     if (result === undefined) continue;
-    out.push({ id, name: call.name, input: call.input, result: truncateToolResult(result) });
+    out.push({ id, name: call.name, input: shrinkToolInput(call.input), result: truncateToolResult(result) });
   }
-  return out;
+  return out.slice(-MAX_TOOL_CALLS_PER_TURN);
+}
+
+// 呼び出しの入力が長すぎるときは、中身を省いた印に置き換える（記録として送り直せる大きさにする）。
+// プランを保存するツールの入力（日ごとの予定）は長くなりやすい。保存した中身は結果の側に要約が残る
+export function shrinkToolInput(input: Record<string, unknown>): Record<string, unknown> {
+  return JSON.stringify(input).length <= MAX_TOOL_INPUT_LENGTH ? input : { omitted: "入力が長いので省略" };
 }

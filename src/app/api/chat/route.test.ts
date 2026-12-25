@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runChat } from "@/lib/ai";
 import { readChatEvents, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
+import { createPlanningTools } from "@/lib/planning-tools";
 import { createClient } from "@/lib/supabase/server";
 import { CHAT_ALLOWED_PERMISSIONS, TOOL_PERMISSIONS } from "@/lib/tool-permissions";
 import { POST } from "./route";
@@ -11,6 +12,10 @@ vi.mock("@/lib/ai", () => ({ isAiConfigured: () => Boolean(process.env.ANTHROPIC
 vi.mock("@/lib/chat-tools", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/chat-tools")>();
   return { ...actual, createChatTools: vi.fn(actual.createChatTools) };
+});
+vi.mock("@/lib/planning-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/planning-tools")>();
+  return { ...actual, createPlanningTools: vi.fn(actual.createPlanningTools) };
 });
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
@@ -30,6 +35,11 @@ function request(body: unknown) {
 // 最後に作ったツール（createChatTools が返したもの）
 function madeTools() {
   return vi.mocked(createChatTools).mock.results.at(-1)?.value;
+}
+
+// 最後に作ったプランのツール（createPlanningTools が返したもの）
+function madePlanningTools() {
+  return vi.mocked(createPlanningTools).mock.results.at(-1)?.value;
 }
 
 async function events(res: Response) {
@@ -107,7 +117,7 @@ describe("POST /api/chat", () => {
       { type: "done" },
     ]);
     expect(createChatTools).toHaveBeenCalledWith(fakeClient);
-    expect(runChat).toHaveBeenCalledWith(madeTools(), conversation.messages, expect.any(Function));
+    expect(runChat).toHaveBeenCalledWith([...madeTools(), ...madePlanningTools()], conversation.messages, expect.any(Function));
   });
 
   it("AI が答えを断ったら、error を送ってから終える", async () => {
@@ -143,7 +153,7 @@ describe("POST /api/chat（地図で選んだ地点）", () => {
     const res = await POST(request({ ...conversation, selectedPlaces: ["清水寺", "金閣寺"] }));
     await events(res);
 
-    expect(runChat).toHaveBeenCalledWith(madeTools(), conversation.messages, expect.any(Function), {
+    expect(runChat).toHaveBeenCalledWith([...madeTools(), ...madePlanningTools()], conversation.messages, expect.any(Function), {
       selectedPlaces: ["清水寺", "金閣寺"],
     });
   });
@@ -185,8 +195,16 @@ describe("POST /api/chat（調べた記録）", () => {
 });
 
 describe("POST /api/chat（ツールの権限）", () => {
-  it("チャットで許す権限は、保存したページを読むことだけ", () => {
-    expect([...CHAT_ALLOWED_PERMISSIONS].sort()).toEqual(["read_pages"]);
+  it("チャットで許す権限は、保存したページを読むことと、旅行・プラン・自宅の読み書きと、画面に出すこと", () => {
+    expect([...CHAT_ALLOWED_PERMISSIONS].sort()).toEqual([
+      "delete_trips_plans",
+      "read_pages",
+      "read_trips",
+      "show_on_screen",
+      "write_home",
+      "write_plans",
+      "write_trips",
+    ]);
   });
 
   it("AI に渡すツールは、どれも権限の表にあり、チャットで許した権限の中に収まる", async () => {
@@ -200,6 +218,61 @@ describe("POST /api/chat（ツールの権限）", () => {
       expect(Object.hasOwn(TOOL_PERMISSIONS, tool.name)).toBe(true);
       for (const permission of TOOL_PERMISSIONS[tool.name]) expect(CHAT_ALLOWED_PERMISSIONS.has(permission)).toBe(true);
     }
+  });
+
+  it("AI に渡すツールは、この 16 個だけ（いつのまにか増えないように、名前を書いて確かめる）", async () => {
+    vi.mocked(runChat).mockResolvedValue({ refused: false });
+
+    await events(await POST(request(conversation)));
+
+    const tools = vi.mocked(runChat).mock.calls[0][0] as { name: string }[];
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "compare_plans",
+      "count_pages",
+      "create_trip",
+      "delete_plan",
+      "delete_trip",
+      "get_place",
+      "list_trips",
+      "propose_transport_options",
+      "save_plan",
+      "search_pages",
+      "set_home",
+      "set_plan_status",
+      "show_plan",
+      "show_trip",
+      "start_planning",
+      "update_trip",
+    ]);
+  });
+
+  it("プランのツールが画面に送る知らせは、返答の流れに乗る", async () => {
+    vi.mocked(runChat).mockImplementation(async (tools) => {
+      const propose = (tools as { name: string; run: (i: unknown) => Promise<unknown> }[]).find(
+        (t) => t.name === "propose_transport_options",
+      );
+      await propose!.run({
+        options: [
+          { label: "電車だけ", modes: ["train"], minutes: 300, yen: 30000 },
+          { label: "自家用車", modes: ["car"], minutes: 420, yen: 20000 },
+        ],
+      });
+      return { refused: false };
+    });
+
+    const out = await events(await POST(request(conversation)));
+
+    expect(out).toContainEqual({
+      type: "widget",
+      widget: {
+        kind: "transport_options",
+        options: [
+          { id: "a", label: "電車だけ", modes: ["train"], minutes: 300, yen: 30000, source: "ai_estimate" },
+          { id: "b", label: "自家用車", modes: ["car"], minutes: 420, yen: 20000, source: "ai_estimate" },
+        ],
+      },
+    });
+    expect(out.at(-1)).toEqual({ type: "done" });
   });
 
   it("権限の表にないツールがあれば 500 で、AI を呼ばない", async () => {

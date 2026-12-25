@@ -23,10 +23,33 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly ToolPermission[]
   search_pages: ["read_pages"],
   count_pages: ["read_pages"],
   get_place: ["read_pages"],
+
+  // 旅行プランを作る（src/lib/planning-tools.ts）
+  start_planning: ["read_trips", "show_on_screen"],
+  set_home: ["write_home"],
+  list_trips: ["read_trips", "show_on_screen"],
+  show_trip: ["read_trips", "show_on_screen"],
+  create_trip: ["read_trips", "write_trips", "show_on_screen"], // 出発地点を決めないときは自宅を読む
+  update_trip: ["read_trips", "write_trips", "show_on_screen"],
+  delete_trip: ["delete_trips_plans", "show_on_screen"],
+  propose_transport_options: ["show_on_screen"],
+  save_plan: ["read_trips", "read_pages", "write_plans", "show_on_screen"], // 地名の緯度経度を保存したページから探す
+  set_plan_status: ["read_trips", "write_plans", "show_on_screen"],
+  delete_plan: ["delete_trips_plans", "show_on_screen"],
+  show_plan: ["read_trips", "show_on_screen"],
+  compare_plans: ["read_trips", "show_on_screen"],
 };
 
 // AI パネルのチャット（/api/chat）で許す権限
-export const CHAT_ALLOWED_PERMISSIONS: ReadonlySet<ToolPermission> = new Set<ToolPermission>(["read_pages"]);
+export const CHAT_ALLOWED_PERMISSIONS: ReadonlySet<ToolPermission> = new Set<ToolPermission>([
+  "read_pages",
+  "read_trips",
+  "write_trips",
+  "write_plans",
+  "delete_trips_plans",
+  "write_home",
+  "show_on_screen",
+]);
 
 export type ToolCheck = { ok: true } | { ok: false; error: string };
 

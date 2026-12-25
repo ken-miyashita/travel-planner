@@ -1,0 +1,100 @@
+// AI が出す「日ごとの予定」の短い形を、保存する形（PlanDay[]）に組み立てる（プラン作りの段階 3）。
+//
+// AI には緯度経度を書かせない（覚え違いが多く、入力も長くなる）。AI は地名だけを書き、
+// サーバーが地名から緯度経度を求める。求め方は resolve に任せる（保存したページの地名・出発地点・地名検索）。
+// 経路の線は、段階 4 で経路のサービスにつなぐまで、区間の出発と到着を結ぶ 2 点にしておく。
+
+import { z } from "zod";
+import type { LatLng, PlanDay, Spot } from "./plan";
+import { MAX_DAYS } from "./plan-schema";
+
+const name = z.string().trim().min(1).max(100);
+
+// AI が書く形。地名と、移動の区間（交通手段・時間と費用の目安）だけ
+export const draftDaysSchema = z
+  .array(
+    z.object({
+      spots: z.array(name).max(20).describe("その日に回る場所の名前（順番どおり）。保存した場所なら、保存したときの地名そのまま"),
+      legs: z
+        .array(
+          z.object({
+            from: name.describe("出発する場所の名前。1 日目の最初は出発地点（自宅）の名前"),
+            to: name.describe("到着する場所の名前"),
+            mode: z.enum(["car", "rental_car", "train", "plane"]).describe("car: 自家用車、rental_car: レンタカー、train: 電車、plane: 飛行機"),
+            minutes: z.number().int().min(0).max(2880).describe("移動時間の目安（分）"),
+            yen: z.number().int().min(0).max(10_000_000).describe("費用の目安（円、1 人分）"),
+          }),
+        )
+        .max(20)
+        .describe("その日の移動の区間（順番どおり）"),
+      lodging: name.nullable().describe("その日に泊まる地域の名前（「金沢駅の近く」なら「金沢駅」）。最終日は null"),
+    }),
+  )
+  .min(1)
+  .max(MAX_DAYS);
+
+export type DraftDays = z.infer<typeof draftDaysSchema>;
+
+export type Resolve = (name: string) => Promise<LatLng | null>;
+
+export type BuildResult = { ok: true; days: PlanDay[] } | { ok: false; error: string; unresolved: string[] };
+
+// 地名を 1 回ずつだけ探すよう、覚えておく
+function cached(resolve: Resolve): Resolve {
+  const memo = new Map<string, Promise<LatLng | null>>();
+  return (n) => {
+    let p = memo.get(n);
+    if (!p) {
+      p = resolve(n);
+      memo.set(n, p);
+    }
+    return p;
+  };
+}
+
+export async function buildPlanDays(draft: DraftDays, resolveName: Resolve): Promise<BuildResult> {
+  const resolve = cached(resolveName);
+  const names = new Set<string>();
+  for (const day of draft) {
+    day.spots.forEach((s) => names.add(s));
+    day.legs.forEach((l) => {
+      names.add(l.from);
+      names.add(l.to);
+    });
+    if (day.lodging) names.add(day.lodging);
+  }
+
+  const found = new Map<string, LatLng>();
+  const unresolved: string[] = [];
+  await Promise.all(
+    [...names].map(async (n) => {
+      const at = await resolve(n);
+      if (at) found.set(n, at);
+      else unresolved.push(n);
+    }),
+  );
+  if (unresolved.length > 0) {
+    unresolved.sort();
+    return {
+      ok: false,
+      unresolved,
+      error: `次の場所が見つかりませんでした: ${unresolved.join("、")}。駅や市町村など、見つかりやすい名前に言い換えてください`,
+    };
+  }
+
+  const spot = (n: string): Spot => ({ name: n, ...found.get(n)! });
+  const days: PlanDay[] = draft.map((day) => ({
+    spots: day.spots.map(spot),
+    legs: day.legs.map((l) => ({
+      from: l.from,
+      to: l.to,
+      mode: l.mode,
+      minutes: l.minutes,
+      yen: l.yen,
+      source: "ai_estimate" as const,
+      path: [found.get(l.from)!, found.get(l.to)!].map(({ lat, lng }) => ({ lat, lng })),
+    })),
+    lodging: day.lodging ? spot(day.lodging) : null,
+  }));
+  return { ok: true, days };
+}

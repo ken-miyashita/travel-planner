@@ -4,7 +4,7 @@ import { fakeSupabase } from "./fake-supabase.test-helper";
 import { findSpot } from "./find-spot";
 import { getHome } from "./home";
 import { SAMPLE_PLANS } from "./plan-sample";
-import { createPlan, createTrip, deletePlan, deleteTrip, getTrip, listTrips, updatePlan, updateTrip } from "./trips";
+import { createPlan, createTrip, deletePlan, deleteTrip, getPlansWithTrips, getTrip, listAllPlans, listTrips, updatePlan, updateTrip } from "./trips";
 
 vi.mock("./auth", () => ({ requireUser: vi.fn() }));
 vi.mock("./find-spot", () => ({ findSpot: vi.fn() }));
@@ -245,5 +245,32 @@ describe("deletePlan", () => {
   it("見つからなければ知らせる", async () => {
     useDb([{ data: [], error: null }]);
     expect((await deletePlan("none")).ok).toBe(false);
+  });
+});
+
+describe("getPlansWithTrips", () => {
+  it("頼まれた順にプランを並べ、その旅行も一緒に返す", async () => {
+    const db = useDb([
+      { data: [{ ...planRow, id: "p2", name: "自家用車" }, planRow], error: null },
+      { data: [tripRow], error: null },
+    ]);
+    const result = await getPlansWithTrips(["p1", "p2"]);
+    expect(result.plans.map((p) => p.id)).toEqual(["p1", "p2"]);
+    expect(result.trips.map((t) => t.id)).toEqual(["t1"]);
+    expect(db.argOf(db.calls[1], "in")).toEqual(["id", ["t1"]]);
+  });
+
+  it("何も頼まれなければ、データベースを使わない", async () => {
+    const db = useDb([]);
+    expect(await getPlansWithTrips([])).toEqual({ trips: [], plans: [] });
+    expect(db.calls).toHaveLength(0);
+  });
+});
+
+describe("listAllPlans", () => {
+  it("本人のプランを、作った順に返す", async () => {
+    const db = useDb([{ data: [planRow], error: null }]);
+    expect((await listAllPlans()).map((p) => p.id)).toEqual(["p1"]);
+    expect(db.argOf(db.calls[0], "order")).toEqual(["created_at", { ascending: true }]);
   });
 });
