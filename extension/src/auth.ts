@@ -2,7 +2,7 @@
 // パスワードは保存しない。
 
 // 設定がないときに入れるアプリの URL（本番）
-export const DEFAULT_APP_URL = "https://travel-planner-gray-five.vercel.app";
+export const DEFAULT_APP_URL = "https://travel.ken-system-design.com";
 
 type Settings = { appUrl: string; supabaseUrl: string; supabaseKey: string };
 type Session = { accessToken: string; refreshToken: string; expiresAt: number; email: string };

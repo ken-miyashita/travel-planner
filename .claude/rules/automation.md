@@ -31,7 +31,7 @@
 - 許しているのは、`npm test`・`npm run lint`・`npm run build`・`npm run build:extension`・`gh pr create`
 - 禁じているのは、マージ（`gh pr merge`）・`gh api`・強制 push
 - アプリの API キーはないので、本物の Claude API・Google Maps・Supabase は呼べない。外部はモックにしたテストで確かめる
-- Chrome 拡張は Chrome で試せないので、拡張の直しはプレビュー版を相手に人が確かめる
+- Chrome 拡張は Chrome で試せないので、拡張の直しは人が手元（`npm run dev`）で確かめる（拡張はプレビュー版につながらない。`environments.md`）
 
 ## 認証と利用枠
 
