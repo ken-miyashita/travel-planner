@@ -44,6 +44,12 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 
 @AGENTS.md
 
+## 画面の部品の名前
+
+画面の部品の呼び名とコードの名前は `docs/ui-components.md` にあります。説明文でもコードでも、この表の名前を使ってください。部品を足したり名前を変えたりしたら、この表も直してください。
+
+@docs/ui-components.md
+
 ## 仕様
 
 アプリの仕様は `docs/spec.md` にあります。仕様が変わったら、このファイルではなく `docs/spec.md` を更新してください。
