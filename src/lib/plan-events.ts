@@ -2,13 +2,15 @@
 // /api/chat の NDJSON に、文字の断片（text）などと混ぜて流す（chat-protocol.ts の ChatEvent）。
 // 画面はこれを受けて、旅行とプラン（PlansProvider）、プランカード、地図の経路、会話欄の部品を変える。
 
-import type { Plan, TransportOption, Trip } from "./plan";
+import type { LodgingOption, Plan, TransportOption, Trip } from "./plan";
 
 // 会話欄に、AI の返答と一緒に出す部品（docs/ui-components.md）
 export type ChatWidget =
   | { kind: "transport_options"; options: TransportOption[] } // 交通案カード
   | { kind: "comparison"; planIds: string[] } // 比較表
-  | { kind: "trip_list"; tripIds: string[] }; // 旅行一覧
+  | { kind: "trip_list"; tripIds: string[] } // 旅行一覧
+  // 宿の候補カード。どのプランの何日目（1 から）の、どの地域の候補か
+  | { kind: "lodging_options"; planId: string; day: number; area: string; options: LodgingOption[] };
 
 export type PlanEvent =
   | { type: "planning" } // プラン作りを始めた
@@ -39,4 +41,6 @@ export const PLANNING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "delete_plan",
   "show_plan",
   "compare_plans",
+  "find_lodging",
+  "choose_lodging",
 ]);

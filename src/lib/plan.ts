@@ -36,8 +36,27 @@ export type Leg = {
   pathSource?: PathSource; // 線をどこから求めたか。段階 4 より前に保存したプランにはない（直線）
 };
 
+// 選んだ宿。名前とリンク（Google マップのその宿のページ）は Places API から読んだ値。
+// 位置と Places の ID は段階 5 から入れる（見本や、それより前のデータにはない）
+export type Hotel = { name: string; url: string; placeId?: string; lat?: number; lng?: number };
+
 // 泊まる場所。まず地域だけを決め、宿を選んだら hotel を入れる
-export type Lodging = Spot & { hotel?: { name: string; url: string } };
+export type Lodging = Spot & { hotel?: Hotel };
+
+// 宿の候補（会話欄の宿の候補カード・地図の宿の候補マーク）
+export type LodgingOption = LatLng & {
+  placeId: string;
+  name: string;
+  rating: number | null; // Google マップの評価（1〜5）
+  ratingCount: number | null; // 評価の件数
+  url: string; // Google マップのその宿のページ
+};
+
+// 宿マークを置く位置。宿を選んでいて位置が分かれば宿の位置、そうでなければ泊まる地域
+export function lodgingPosition(lodging: Lodging): LatLng {
+  const h = lodging.hotel;
+  return h && h.lat != null && h.lng != null ? { lat: h.lat, lng: h.lng } : { lat: lodging.lat, lng: lodging.lng };
+}
 
 // プランの 1 日分
 export type PlanDay = {
@@ -199,7 +218,18 @@ export function planPoints(trip: Trip, plan: Plan): LatLng[] {
   for (const day of plan.days) {
     points.push(...day.spots);
     for (const leg of day.legs) points.push(...leg.path);
-    if (day.lodging) points.push(day.lodging);
+    if (day.lodging) {
+      points.push(day.lodging);
+      // 宿を選んでいれば、宿マークの位置も入るようにする
+      if (day.lodging.hotel?.lat != null) points.push(lodgingPosition(day.lodging));
+    }
   }
   return points.map(({ lat, lng }) => ({ lat, lng }));
+}
+
+// 宿の評価の表示。「★4.3（1,234 件）」。評価がなければ「評価なし」
+export function formatRating(rating: number | null, count: number | null): string {
+  if (rating == null) return "評価なし";
+  const stars = `★${rating.toFixed(1)}`;
+  return count != null ? `${stars}（${count.toLocaleString("ja-JP")} 件）` : stars;
 }

@@ -71,3 +71,19 @@ describe("parsePlanDays（経路の線の出どころ）", () => {
     expect(parsePlanDays([day({ legs: [{ ...day().legs[0], pathSource: "guess" }] })])).toBeNull();
   });
 });
+
+describe("parsePlanDays（選んだ宿）", () => {
+  const hotel = { name: "金沢ホテル", url: "https://maps.google.com/?cid=1" };
+
+  it("宿の Places の ID と位置は、入れても入れなくても通る", () => {
+    for (const h of [hotel, { ...hotel, placeId: "ChIJ_abc-123", lat: 36.57, lng: 136.65 }]) {
+      const ok = day({ lodging: { name: "金沢", ...b, hotel: h } });
+      expect(parsePlanDays([ok])).toEqual([ok]);
+    }
+  });
+
+  it("緯度と経度の片方だけ・変な ID は通さない", () => {
+    expect(parsePlanDays([day({ lodging: { name: "金沢", ...b, hotel: { ...hotel, lat: 36.57 } } })])).toBeNull();
+    expect(parsePlanDays([day({ lodging: { name: "金沢", ...b, hotel: { ...hotel, placeId: "a/b" } } })])).toBeNull();
+  });
+});

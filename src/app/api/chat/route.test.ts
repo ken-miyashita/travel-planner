@@ -195,11 +195,12 @@ describe("POST /api/chat（調べた記録）", () => {
 });
 
 describe("POST /api/chat（ツールの権限）", () => {
-  it("チャットで許す権限は、保存したページを読むことと、旅行・プラン・自宅の読み書きと、画面に出すこと", () => {
+  it("チャットで許す権限は、保存したページを読むことと、旅行・プラン・自宅の読み書きと、場所の検索と、画面に出すこと", () => {
     expect([...CHAT_ALLOWED_PERMISSIONS].sort()).toEqual([
       "delete_trips_plans",
       "read_pages",
       "read_trips",
+      "search_places",
       "show_on_screen",
       "write_home",
       "write_plans",
@@ -220,18 +221,20 @@ describe("POST /api/chat（ツールの権限）", () => {
     }
   });
 
-  it("AI に渡すツールは、この 16 個だけ（いつのまにか増えないように、名前を書いて確かめる）", async () => {
+  it("AI に渡すツールは、この 18 個だけ（いつのまにか増えないように、名前を書いて確かめる）", async () => {
     vi.mocked(runChat).mockResolvedValue({ refused: false });
 
     await events(await POST(request(conversation)));
 
     const tools = vi.mocked(runChat).mock.calls[0][0] as { name: string }[];
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "choose_lodging",
       "compare_plans",
       "count_pages",
       "create_trip",
       "delete_plan",
       "delete_trip",
+      "find_lodging",
       "get_place",
       "list_trips",
       "propose_transport_options",

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useReducer, useState, 
 import { mainPlanOf, type Plan, type Trip } from "@/lib/plan";
 import type { PlanEvent } from "@/lib/plan-events";
 import { SAMPLE_PLANS, SAMPLE_TRIPS } from "@/lib/plan-sample";
+import { nextLodgingCandidates, visibleLodgingCandidates, type LodgingCandidates } from "@/lib/lodging-candidates";
 import { EMPTY_PLAN_STATE, applyPlanEvent } from "@/lib/plan-state";
 
 // 旅行とプランの状態。プランカード・AI パネルの会話欄・地図の経路から使うので、共通の親に置く
@@ -25,6 +26,7 @@ type Plans = {
   sample: boolean; // 見本を出しているか
   planning: boolean; // プラン作り中か（AI がプラン作りを始めた）
   applyEvent: (event: PlanEvent) => void; // AI のツールから届いた出来事を反映する
+  lodgingCandidates: LodgingCandidates; // 地図に出す宿の候補（地図に出しているプランの候補だけ）
   // プランカードの高さ。地図画面の左の列で、ポップアップ列をプランカードの下から始めるために使う（0 なら出ていない）
   planCardHeight: number;
   setPlanCardHeight: (height: number) => void;
@@ -47,6 +49,11 @@ export function PlansProvider({ children }: { children: ReactNode }) {
   // 見本では、画面で選んだプランを出す（はじめは最初のプラン）
   const [sampleShownId, setSampleShownId] = useState<string | null>(null);
   const [planCardHeight, setPlanCardHeight] = useState(0);
+  const [candidates, setCandidates] = useState<LodgingCandidates>(null);
+  const applyEvent = useCallback((event: PlanEvent) => {
+    dispatch(event);
+    setCandidates((current) => nextLodgingCandidates(current, event));
+  }, []);
   const shownPlan = sample
     ? (plans.find((p) => p.id === sampleShownId) ?? plans[0] ?? null)
     : (plans.find((p) => p.id === state.shownId) ?? null);
@@ -72,11 +79,12 @@ export function PlansProvider({ children }: { children: ReactNode }) {
       showTrip,
       sample,
       planning: state.planning,
-      applyEvent: dispatch,
+      applyEvent,
+      lodgingCandidates: visibleLodgingCandidates(candidates, shownPlan),
       planCardHeight,
       setPlanCardHeight,
     }),
-    [trips, plans, shownTrip, shownPlan, showPlan, showTrip, sample, state.planning, planCardHeight],
+    [trips, plans, shownTrip, shownPlan, showPlan, showTrip, sample, state.planning, applyEvent, candidates, planCardHeight],
   );
   return <PlansContext.Provider value={value}>{children}</PlansContext.Provider>;
 }

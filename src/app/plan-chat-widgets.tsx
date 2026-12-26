@@ -5,8 +5,10 @@ import {
   comparisonRows,
   formatDuration,
   formatLength,
+  formatRating,
   formatYen,
   mainPlanOf,
+  type LodgingOption,
   type Plan,
   type TransportOption,
   type Trip,
@@ -28,6 +30,24 @@ export function TransportOptionCard({ option, mark, chosen }: { option: Transpor
       </div>
       <div className="text-xs text-zinc-600 dark:text-zinc-400">
         {formatDuration(option.minutes)} ・ {formatYen(option.yen)}（目安）
+      </div>
+    </div>
+  );
+}
+
+// 宿の候補カード: 泊まる地域のまわりの宿 1 つ。番号は、地図の宿の候補マークと同じ
+export function LodgingOptionCard({ option, mark }: { option: LodgingOption; mark: number }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700">
+      <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">{mark}</span>
+      <div className="min-w-0">
+        <div className="font-semibold">{option.name}</div>
+        <div className="text-xs text-zinc-600 dark:text-zinc-400">
+          {formatRating(option.rating, option.ratingCount)} ・{" "}
+          <a href={option.url} target="_blank" rel="noreferrer" className="text-blue-700 underline dark:text-blue-300">
+            Google マップで見る
+          </a>
+        </div>
       </div>
     </div>
   );
@@ -167,6 +187,17 @@ export function ChatWidgetView({ widget }: { widget: ChatWidget }) {
       if (list.length === 0) return <p className="text-xs text-zinc-500">保存した旅行はまだありません</p>;
       return <TripList trips={list} plans={plans} shownTripId={shownTrip?.id ?? null} onOpen={showTrip} />;
     }
+    case "lodging_options":
+      return (
+        <div className="space-y-1.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            {widget.day} 日目の宿の候補（{widget.area}のまわり）
+          </p>
+          {widget.options.map((o, i) => (
+            <LodgingOptionCard key={o.placeId} option={o} mark={i + 1} />
+          ))}
+        </div>
+      );
   }
 }
 

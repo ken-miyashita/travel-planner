@@ -2,7 +2,7 @@
 
 import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { useEffect } from "react";
-import { planPoints, type Lodging, type Spot } from "@/lib/plan";
+import { lodgingPosition, planPoints, type Lodging, type LodgingOption, type Spot } from "@/lib/plan";
 import { dayColor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
@@ -15,7 +15,7 @@ const FIT_PADDING = { top: 96, right: 480, bottom: 96, left: 336 };
 // 経路: 色は日ごと、線の形は交通手段（車は実線、電車は点線、飛行機は弧）。<Map> の中に置く
 export function PlanRoute() {
   const map = useMap();
-  const { shownTrip, shownPlan } = usePlans();
+  const { shownTrip, shownPlan, lodgingCandidates } = usePlans();
 
   useEffect(() => {
     if (!map || !shownPlan || !shownTrip) return;
@@ -59,6 +59,7 @@ export function PlanRoute() {
     <>
       <OriginMarker spot={shownTrip.origin} />
       {shownPlan.days.map((day, i) => day.lodging && <LodgingMarker key={i} lodging={day.lodging} night={i + 1} />)}
+      {lodgingCandidates?.options.map((o, i) => <LodgingCandidateMarker key={o.placeId} option={o} mark={i + 1} />)}
     </>
   );
 }
@@ -80,12 +81,23 @@ function OriginMarker({ spot }: { spot: Spot }) {
 function LodgingMarker({ lodging, night }: { lodging: Lodging; night: number }) {
   const name = lodging.hotel?.name ?? lodging.name;
   return (
-    <AdvancedMarker position={lodging} title={`${night} 泊目: ${name}`} zIndex={3}>
+    <AdvancedMarker position={lodgingPosition(lodging)} title={`${night} 泊目: ${name}`} zIndex={3}>
       <div className="flex items-center gap-1 rounded-md border-2 border-zinc-900 bg-white px-1.5 py-0.5 text-xs font-semibold text-zinc-900 shadow">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M3 18V7M3 14h18v4M7 13v-2h6v2" />
         </svg>
         {night} 泊目
+      </div>
+    </AdvancedMarker>
+  );
+}
+
+// 宿の候補マーク: 会話欄の宿の候補カードの宿の位置。番号はカードと同じ
+function LodgingCandidateMarker({ option, mark }: { option: LodgingOption; mark: number }) {
+  return (
+    <AdvancedMarker position={{ lat: option.lat, lng: option.lng }} title={`宿の候補 ${mark}: ${option.name}`} zIndex={4}>
+      <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-700 text-xs font-bold text-white shadow">
+        {mark}
       </div>
     </AdvancedMarker>
   );
