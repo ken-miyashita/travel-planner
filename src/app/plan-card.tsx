@@ -15,7 +15,7 @@ import {
   type PlanStatus,
   type TripStatus,
 } from "@/lib/plan";
-import { dayColor } from "@/lib/plan-route";
+import { dayColor, isStraightFallback } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
 // プランカード: 地図画面の左の列の一番上に、いま作っている・地図に出しているプランを 1 枚で出す
@@ -116,6 +116,11 @@ function PlanDetail({ plan }: { plan: Plan }) {
               <li key={j} className="flex justify-between gap-2">
                 <span>
                   {leg.from} → {leg.to}（{TRANSPORT_MODE_LABEL[leg.mode]}）
+                  {isStraightFallback(leg) && (
+                    <span className="ml-1 text-xs text-zinc-500" title="経路が見つからなかったので、地図では直線で結んでいます">
+                      線は直線
+                    </span>
+                  )}
                 </span>
                 <span className="flex-none text-zinc-600 dark:text-zinc-400">
                   {formatDuration(leg.minutes)} ・ {formatYen(leg.yen)}

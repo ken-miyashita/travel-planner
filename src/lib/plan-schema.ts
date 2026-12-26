@@ -36,6 +36,7 @@ const leg = z.object({
   yen: z.number().int().min(0).max(10_000_000),
   source: z.enum(["ai_estimate", "routes_api", "transit_service"]),
   path: z.array(point).min(2).max(MAX_POINTS_PER_LEG),
+  pathSource: z.enum(["routes_api", "transitous", "straight"]).optional(),
 });
 
 const lodging = spot.extend({ hotel: z.object({ name, url: httpUrl }).optional() });

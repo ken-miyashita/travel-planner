@@ -18,6 +18,9 @@ export type TripStatus = "planning" | "visited";
 // 値の出どころ。今は AI の見積もり。あとで経路のサービスの値に置き換えられるように残す
 export type ValueSource = "ai_estimate" | "routes_api" | "transit_service";
 
+// 経路の線をどこから求めたか（段階 4）。求められなかった区間は、出発と到着を結ぶ直線にする
+export type PathSource = "routes_api" | "transitous" | "straight";
+
 // 地点（自宅・回る場所・駅や空港など）
 export type Spot = LatLng & { name: string };
 
@@ -29,7 +32,8 @@ export type Leg = {
   minutes: number; // 移動時間の目安
   yen: number; // 費用の目安
   source: ValueSource;
-  path: LatLng[]; // 地図に描く線の点。出発と到着を含む。今は見本の点、段階 4 で経路のサービスの点にする
+  path: LatLng[]; // 地図に描く線の点。出発と到着を含む
+  pathSource?: PathSource; // 線をどこから求めたか。段階 4 より前に保存したプランにはない（直線）
 };
 
 // 泊まる場所。まず地域だけを決め、宿を選んだら hotel を入れる

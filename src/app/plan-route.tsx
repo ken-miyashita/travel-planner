@@ -3,7 +3,7 @@
 import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { useEffect } from "react";
 import { planPoints, type Lodging, type Spot } from "@/lib/plan";
-import { dayColor, legLine, legShape } from "@/lib/plan-route";
+import { dayColor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
 // 地図の上のプランの表示（docs/ui-components.md）: 経路・出発地点マーク・宿マーク・凡例。
@@ -119,6 +119,19 @@ export function RouteLegend() {
           <span aria-hidden className="inline-block h-2 w-6 rounded-t-full border-[2.5px] border-b-0 border-zinc-600" />飛行機
         </span>
       </div>
+      {usesTransitous(shownPlan) && (
+        // Transitous の利用条件: 出典のページと OpenStreetMap の著作権表示へのリンクを見える所に置く
+        <p className="pointer-events-auto text-[10px] text-zinc-500">
+          電車の経路:{" "}
+          <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer" className="underline">
+            Transitous（データの出典）
+          </a>{" "}
+          ・{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+            © OpenStreetMap
+          </a>
+        </p>
+      )}
     </div>
   );
 }

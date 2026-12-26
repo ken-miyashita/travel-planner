@@ -57,3 +57,17 @@ describe("parsePlanDays", () => {
     expect(parsed?.[0].spots[0].name).toBe("兼六園");
   });
 });
+
+describe("parsePlanDays（経路の線の出どころ）", () => {
+  it("線の出どころ（routes_api・transitous・straight）は通り、なくても通る", () => {
+    for (const pathSource of ["routes_api", "transitous", "straight"]) {
+      const ok = day({ legs: [{ ...day().legs[0], pathSource }] });
+      expect(parsePlanDays([ok])).toEqual([ok]);
+    }
+    expect(parsePlanDays([day()])).toEqual([day()]);
+  });
+
+  it("知らない出どころは通さない", () => {
+    expect(parsePlanDays([day({ legs: [{ ...day().legs[0], pathSource: "guess" }] })])).toBeNull();
+  });
+});

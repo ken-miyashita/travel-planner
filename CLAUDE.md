@@ -33,7 +33,8 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 - 地図は `src/app/saved-pages-map.tsx`（Client Component）。`@vis.gl/react-google-maps` でピンを立て、`@googlemaps/markerclusterer` で近くのピンをまとめる
 - 緯度経度は、保存・更新のときにサーバー側で地名（title）から求める（`src/lib/geocode.ts`、Geocoding API）。見つからなければ null のまま保存し、地図には出さない
 - AI パネルのチャット（`/api/chat`）で AI に渡すツールは、ツールごとの権限を `src/lib/tool-permissions.ts` の表に書き、AI に渡す前に、許した権限（`CHAT_ALLOWED_PERMISSIONS`）の中に収まるかを確かめる。ツールを足したら表にも足す。許す権限を広げるときは、テスト（`src/app/api/chat/route.test.ts`）も変える
-- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`）
+- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`。プランの車の経路の Routes API にも使う）
+- プランの経路の線は、保存するときにサーバーで求める（`src/lib/route-path.ts`）。車は Routes API、電車は Transitous（無料の経路検索。キーはいらない）。求められなければ直線にする。Transitous の利用条件で、`User-Agent` にアプリの名前・版・連絡先を入れ、地図に出典（Transitous と OpenStreetMap）のリンクを出す。利用条件にソースコードの公開（OSI のライセンス）があるので、リポジトリは MIT ライセンス（`LICENSE`）にしている
 - 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名やタグが空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）
 - 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
 - 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
