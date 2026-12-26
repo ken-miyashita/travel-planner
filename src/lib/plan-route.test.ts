@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DAY_COLORS, arcPoints, dayColor, legLine, legShape } from "./plan-route";
+import type { Leg, Plan } from "./plan";
+import { DAY_COLORS, arcPoints, dayColor, isStraightFallback, legLine, legShape, usesTransitous } from "./plan-route";
 
 describe("dayColor", () => {
   it("日ごとに色を変え、足りなければ最初から繰り返す", () => {
@@ -53,5 +54,46 @@ describe("legLine", () => {
     const line = legLine("plane", path);
     expect(line.length).toBeGreaterThan(path.length);
     expect(line[0]).toEqual(path[0]);
+  });
+});
+
+const routeLeg = (mode: Leg["mode"], pathSource?: Leg["pathSource"]): Leg => ({
+  from: "横浜駅",
+  to: "金沢駅",
+  mode,
+  minutes: 180,
+  yen: 15000,
+  source: "ai_estimate",
+  path: [
+    { lat: 35.46, lng: 139.62 },
+    { lat: 36.578, lng: 136.648 },
+  ],
+  ...(pathSource ? { pathSource } : {}),
+});
+
+describe("isStraightFallback", () => {
+  it("車や電車で、経路が見つからず直線のときだけ true", () => {
+    expect(isStraightFallback(routeLeg("car", "routes_api"))).toBe(false);
+    expect(isStraightFallback(routeLeg("train", "transitous"))).toBe(false);
+    expect(isStraightFallback(routeLeg("train", "straight"))).toBe(true);
+    expect(isStraightFallback(routeLeg("rental_car", "straight"))).toBe(true);
+  });
+
+  it("段階 4 より前に保存したプラン（出どころがない）も直線", () => {
+    expect(isStraightFallback(routeLeg("car"))).toBe(true);
+  });
+
+  it("飛行機は弧で描くので、直線とは言わない", () => {
+    expect(isStraightFallback(routeLeg("plane", "straight"))).toBe(false);
+  });
+});
+
+describe("usesTransitous", () => {
+  const plan = (legs: Leg[]): Plan => ({ id: "p", tripId: "t", name: "電車", status: "draft", days: [{ spots: [], legs, lodging: null }] });
+
+  it("Transitous で求めた線があるときだけ true（出典を地図に出す）", () => {
+    expect(usesTransitous(plan([routeLeg("car", "routes_api"), routeLeg("train", "transitous")]))).toBe(true);
+    expect(usesTransitous(plan([routeLeg("car", "routes_api"), routeLeg("train", "straight")]))).toBe(false);
+    expect(usesTransitous(plan([]))).toBe(false);
   });
 });

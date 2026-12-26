@@ -6,6 +6,7 @@ import { getHome, setHome } from "./home";
 import type { Plan } from "./plan";
 import { PLANNING_TOOL_NAMES, type PlanEvent } from "./plan-events";
 import { createPlanningTools } from "./planning-tools";
+import { attachLegPaths } from "./route-path";
 import {
   createPlan,
   createTrip,
@@ -20,6 +21,8 @@ import {
 } from "./trips";
 
 vi.mock("./geocode", () => ({ geocode: vi.fn() }));
+// 経路のサービス（Routes API・Transitous）は呼ばない。ふだんは区間をそのまま（直線）返す
+vi.mock("./route-path", () => ({ attachLegPaths: vi.fn(async (days: unknown) => days) }));
 vi.mock("./home", () => ({ getHome: vi.fn(), setHome: vi.fn() }));
 vi.mock("./trips", () => ({
   listTrips: vi.fn(),
@@ -283,5 +286,58 @@ describe("createPlanningTools", () => {
 
     expect(updatePlan).toHaveBeenCalledWith(PLAN_ID, { status: "decided" });
     expect(events.map((e) => e.type)).toEqual(["trips", "show_plan"]);
+  });
+});
+
+describe("save_plan（経路の線）", () => {
+  const days = [
+    {
+      spots: ["兼六園"],
+      legs: [{ from: "横浜駅", to: "兼六園", mode: "train", minutes: 180, yen: 15000 }],
+      lodging: "金沢駅",
+    },
+  ];
+
+  it("地名から場所を求めたあと、経路のサービスで線を求めて、その線で保存する", async () => {
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [] });
+    vi.mocked(geocode).mockResolvedValue({ lat: 36.578, lng: 136.648 });
+    vi.mocked(attachLegPaths).mockImplementationOnce(async (built) =>
+      built.map((d) => ({
+        ...d,
+        legs: d.legs.map((l) => ({ ...l, path: [l.path[0], { lat: 36, lng: 138 }, l.path[1]], pathSource: "transitous" as const })),
+      })),
+    );
+    vi.mocked(createPlan).mockResolvedValue({ ok: true, value: plan(PLAN_ID, "電車") });
+    const { run } = setup([{ title: "兼六園", lat: 36.562, lng: 136.662 }]);
+
+    const out = await run("save_plan", { trip_id: TRIP_ID, name: "電車", days });
+
+    expect(out.ok).toBe(true);
+    // 線を求める前に、場所（両端の緯度経度）は決まっている
+    const built = vi.mocked(attachLegPaths).mock.calls[0][0];
+    expect(built[0].legs[0].path).toEqual([
+      { lat: 35.46, lng: 139.62 },
+      { lat: 36.562, lng: 136.662 },
+    ]);
+    const savedDays = vi.mocked(createPlan).mock.calls[0][1].days as Plan["days"];
+    expect(savedDays[0].legs[0]).toMatchObject({
+      pathSource: "transitous",
+      path: [
+        { lat: 35.46, lng: 139.62 },
+        { lat: 36, lng: 138 },
+        { lat: 36.562, lng: 136.662 },
+      ],
+    });
+  });
+
+  it("見つからない地名があれば、線を求めずに止める", async () => {
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [] });
+    vi.mocked(geocode).mockResolvedValue(null);
+    const { run } = setup([]);
+
+    const out = await run("save_plan", { trip_id: TRIP_ID, name: "電車", days });
+
+    expect(out.ok).toBe(false);
+    expect(attachLegPaths).not.toHaveBeenCalled();
   });
 });

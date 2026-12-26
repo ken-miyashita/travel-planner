@@ -1,7 +1,7 @@
 // 地図に描く経路の見た目（docs/plan-develop-interactive-planning.md の「地図では、日ごとに色を変え、プランは 1 つずつ出す」）。
 // 色は日ごと、線の形は交通手段。車は実線、電車は点線、飛行機は弧。
 
-import type { LatLng, TransportMode } from "./plan";
+import type { LatLng, Leg, Plan, TransportMode } from "./plan";
 
 // 日ごとの色。隣り合う日が、色の違いが見分けにくい人にも分かれるよう、明るさも変えている
 export const DAY_COLORS = ["#2563eb", "#ea580c", "#7c3aed", "#0d9488", "#be185d", "#4d7c0f"];
@@ -52,4 +52,15 @@ export function arcPoints(from: LatLng, to: LatLng, segments = 32, bulge = 0.2):
 export function legLine(mode: TransportMode, path: LatLng[]): LatLng[] {
   if (legShape(mode) === "arc" && path.length >= 2) return arcPoints(path[0], path[path.length - 1]);
   return path;
+}
+
+// 車や電車なのに、経路が見つからず直線で描いている区間か（段階 4 より前に保存したプランも直線）
+export function isStraightFallback(leg: Leg): boolean {
+  if (leg.mode === "plane") return false;
+  return leg.pathSource !== "routes_api" && leg.pathSource !== "transitous";
+}
+
+// Transitous で求めた線があるか。あれば、Transitous の利用条件どおり出典を地図に出す
+export function usesTransitous(plan: Plan): boolean {
+  return plan.days.some((d) => d.legs.some((l) => l.pathSource === "transitous"));
 }

@@ -19,6 +19,7 @@ import {
 } from "./plan";
 import { buildPlanDays, draftDaysSchema } from "./plan-builder";
 import type { PlanEvent } from "./plan-events";
+import { attachLegPaths } from "./route-path";
 import {
   createPlan,
   createTrip,
@@ -261,9 +262,11 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
         if (!loaded) return fail("その旅行は見つかりませんでした");
         const built = await buildPlanDays(days, createResolver(supabase, loaded.trip));
         if (!built.ok) return fail(built.error);
+        // 経路の線を、交通手段ごとに経路のサービスで求める（求められなければ直線）
+        const routed = await attachLegPaths(built.days);
         const result = plan_id
-          ? await updatePlan(plan_id, { name, days: built.days })
-          : await createPlan(trip_id, { name, days: built.days });
+          ? await updatePlan(plan_id, { name, days: routed })
+          : await createPlan(trip_id, { name, days: routed });
         if (!result.ok) return fail(result.error);
         await sendTrip(emit, trip_id, result.value.id);
         return JSON.stringify({ ok: true, ...planSummary(loaded.trip, result.value) });
