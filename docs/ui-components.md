@@ -31,10 +31,11 @@
 | 話題欄 | `TopicBar` | 地図で選んだ場所（話題）を並べる欄。押すと話題から外す |
 | 会話欄 | `ChatLog` | AI との会話が流れる欄 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
-| 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧のどれか |
+| 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧・宿の候補カードのどれか |
 | 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案 |
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |
 | 旅行一覧 | `TripList` | 会話欄に出す、保存した旅行の一覧 |
+| 宿の候補カード | `LodgingOptionCard`（`src/app/plan-chat-widgets.tsx`。データは `LodgingOption`） | 会話欄に出す、泊まる地域のまわりの宿の候補 1 つ。番号・名前・評価・Google マップへのリンク。番号は地図の宿の候補マークと同じ |
 | 入力欄 | `ChatInput` | 一番下の、文字を打って送る欄 |
 
 ## 地図の上のプランの表示
@@ -43,7 +44,8 @@
 |---|---|---|
 | 経路 | `PlanRoute`（`src/app/plan-route.tsx`） | 1 つのプランの経路の線。色は日ごと、線の形は交通手段 |
 | 出発地点マーク | `OriginMarker` | プランの出発地点（ふつうは自宅）のしるし |
-| 宿マーク | `LodgingMarker` | 泊まる場所のしるし |
+| 宿マーク | `LodgingMarker` | 泊まる場所のしるし。宿を選んでいれば宿の位置、まだなら泊まる地域の位置に出す |
+| 宿の候補マーク | `LodgingCandidateMarker`（データは `lodgingCandidates`。`PlansProvider`） | 宿の候補カードと同じ番号を付けた、候補の宿の位置のしるし。候補を探したプランを地図に出しているときだけ出し、宿を選ぶと消える |
 | 凡例 | `RouteLegend` | 地図の下の、左の列のすぐ右に出す、経路の色と線の形の説明。電車の線を Transitous で描いているときは、出典（Transitous と OpenStreetMap）のリンクも出す |
 
 ## データの名前

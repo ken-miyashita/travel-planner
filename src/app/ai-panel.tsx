@@ -216,9 +216,9 @@ export function AiPanel() {
           if (event.type === "widget") {
             t.widgets = [...t.widgets, event.widget];
             setTurn({ user: content, reply: t.answer, widgets: t.widgets });
-          } else {
-            applyEvent(event);
           }
+          // 会話欄の部品も PlansProvider に渡す（宿の候補カードは、地図の宿の候補マークにもなる）
+          applyEvent(event);
         } else if (event.type === "tool") {
           setStatus(PLANNING_TOOL_NAMES.has(event.name) ? "planning_tool" : "tool");
           if (!t.answer.trim() && !t.toldTool) {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildPlanDays, draftDaysSchema, type DraftDays } from "./plan-builder";
+import type { PlanDay } from "./plan";
+import { buildPlanDays, carryHotels, draftDaysSchema, type DraftDays } from "./plan-builder";
 import { parsePlanDays } from "./plan-schema";
 
 const coords: Record<string, { lat: number; lng: number }> = {
@@ -75,5 +76,24 @@ describe("draftDaysSchema", () => {
   it("知らない交通手段は受け付けない", () => {
     const bad = [{ spots: [], legs: [{ from: "a", to: "b", mode: "bus", minutes: 1, yen: 1 }], lodging: null }];
     expect(draftDaysSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("carryHotels", () => {
+  const hotel = { name: "金沢ホテル", url: "https://maps.google.com/?cid=1", placeId: "A1", lat: 36.57, lng: 136.65 };
+  const night = (name: string, withHotel = false): PlanDay => ({
+    spots: [],
+    legs: [],
+    lodging: { name, lat: 36.578, lng: 136.648, ...(withHotel ? { hotel } : {}) },
+  });
+
+  it("同じ日に同じ泊まる地域なら、前に選んだ宿を引き継ぐ", () => {
+    expect(carryHotels([night("金沢駅", true)], [night("金沢駅")])[0].lodging?.hotel).toEqual(hotel);
+  });
+
+  it("泊まる地域が変わった・泊まらなくなった・日が増えたなら、引き継がない", () => {
+    expect(carryHotels([night("金沢駅", true)], [night("和倉温泉")])[0].lodging?.hotel).toBeUndefined();
+    expect(carryHotels([night("金沢駅", true)], [{ spots: [], legs: [], lodging: null }])[0].lodging).toBeNull();
+    expect(carryHotels([], [night("金沢駅")])[0].lodging?.hotel).toBeUndefined();
   });
 });

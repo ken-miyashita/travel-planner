@@ -7,6 +7,7 @@ import type { Plan } from "./plan";
 import { PLANNING_TOOL_NAMES, type PlanEvent } from "./plan-events";
 import { createPlanningTools } from "./planning-tools";
 import { attachLegPaths } from "./route-path";
+import { getLodging, searchLodging } from "./lodging-search";
 import {
   createPlan,
   createTrip,
@@ -23,6 +24,12 @@ import {
 vi.mock("./geocode", () => ({ geocode: vi.fn() }));
 // 経路のサービス（Routes API・Transitous）は呼ばない。ふだんは区間をそのまま（直線）返す
 vi.mock("./route-path", () => ({ attachLegPaths: vi.fn(async (days: unknown) => days) }));
+// 宿の検索（Places API）は呼ばない。ID の形の決まりなどは本物を使う
+vi.mock("./lodging-search", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lodging-search")>()),
+  searchLodging: vi.fn(),
+  getLodging: vi.fn(),
+}));
 vi.mock("./home", () => ({ getHome: vi.fn(), setHome: vi.fn() }));
 vi.mock("./trips", () => ({
   listTrips: vi.fn(),
@@ -77,13 +84,15 @@ describe("createPlanningTools", () => {
     expect(new Set(tools.map((t) => t.name))).toEqual(PLANNING_TOOL_NAMES);
   });
 
-  it("AI に渡すツールは、この 13 個だけ（いつのまにか増えないように、名前を書いて確かめる）", () => {
+  it("AI に渡すツールは、この 15 個だけ（いつのまにか増えないように、名前を書いて確かめる）", () => {
     const { tools } = setup();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      "choose_lodging",
       "compare_plans",
       "create_trip",
       "delete_plan",
       "delete_trip",
+      "find_lodging",
       "list_trips",
       "propose_transport_options",
       "save_plan",
@@ -339,5 +348,145 @@ describe("save_plan（経路の線）", () => {
 
     expect(out.ok).toBe(false);
     expect(attachLegPaths).not.toHaveBeenCalled();
+  });
+});
+
+describe("宿の候補（find_lodging・choose_lodging）", () => {
+  const area = { name: "金沢駅", lat: 36.578, lng: 136.648 };
+  const withNights = (): Plan => ({
+    ...plan(PLAN_ID, "電車"),
+    days: [
+      { spots: [], legs: [], lodging: area },
+      { spots: [], legs: [], lodging: null },
+    ],
+  });
+  const option = (placeId: string, name: string) => ({
+    placeId,
+    name,
+    rating: 4.2,
+    ratingCount: 321,
+    lat: 36.57,
+    lng: 136.65,
+    url: `https://maps.google.com/?cid=${placeId}`,
+  });
+
+  it("find_lodging: その日の泊まる地域のまわりを探し、プランを地図に出して、宿の候補カードを送る", async () => {
+    const p = withNights();
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [p] });
+    const options = [option("A1", "金沢ホテル"), option("A2", "旅館かなざわ")];
+    vi.mocked(searchLodging).mockResolvedValue({ ok: true, options });
+    const { run, events } = setup();
+
+    const out = await run("find_lodging", { plan_id: PLAN_ID, day: 1, wish: "温泉旅館" });
+
+    expect(vi.mocked(searchLodging).mock.calls[0]).toEqual([area, "温泉旅館"]);
+    expect(out).toEqual({
+      ok: true,
+      area: "金沢駅",
+      candidates: [
+        { number: 1, place_id: "A1", name: "金沢ホテル", rating: "★4.2（321 件）" },
+        { number: 2, place_id: "A2", name: "旅館かなざわ", rating: "★4.2（321 件）" },
+      ],
+    });
+    expect(events).toEqual([
+      { type: "trips", trips: [trip], plans: [p] },
+      { type: "show_plan", planId: PLAN_ID },
+      { type: "widget", widget: { kind: "lodging_options", planId: PLAN_ID, day: 1, area: "金沢駅", options } },
+    ]);
+  });
+
+  it("find_lodging: 泊まらない日・ないプランなら探さない", async () => {
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [withNights()] });
+    const { run, events } = setup();
+
+    expect((await run("find_lodging", { plan_id: PLAN_ID, day: 2 })).ok).toBe(false);
+    expect((await run("find_lodging", { plan_id: PLAN_ID, day: 5 })).ok).toBe(false);
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [], plans: [] });
+    expect((await run("find_lodging", { plan_id: PLAN_ID, day: 1 })).ok).toBe(false);
+    expect(searchLodging).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
+  it("find_lodging: 見つからなければ、そのことを AI に返し、画面には何も出さない", async () => {
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [withNights()] });
+    vi.mocked(searchLodging).mockResolvedValue({ ok: false, error: "金沢駅のまわりに、条件に合う宿が見つかりませんでした" });
+    const { run, events } = setup();
+
+    expect(await run("find_lodging", { plan_id: PLAN_ID, day: 1 })).toEqual({ ok: false, error: expect.stringContaining("金沢駅") });
+    expect(events).toEqual([]);
+  });
+
+  it("choose_lodging: 宿を ID から読み直して、その日の宿としてプランに残す（泊まる地域は変えない）", async () => {
+    const p = withNights();
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [p] });
+    vi.mocked(getLodging).mockResolvedValue(option("A2", "旅館かなざわ"));
+    vi.mocked(updatePlan).mockResolvedValue({ ok: true, value: p });
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [p] });
+    const { run, events } = setup();
+
+    const out = await run("choose_lodging", { plan_id: PLAN_ID, day: 1, place_id: "A2" });
+
+    expect(out).toEqual({ ok: true, day: 1, area: "金沢駅", hotel: "旅館かなざわ" });
+    expect(getLodging).toHaveBeenCalledWith("A2");
+    const [planId, patch] = vi.mocked(updatePlan).mock.calls[0];
+    expect(planId).toBe(PLAN_ID);
+    expect((patch.days as Plan["days"])[0].lodging).toEqual({
+      ...area,
+      hotel: { name: "旅館かなざわ", url: "https://maps.google.com/?cid=A2", placeId: "A2", lat: 36.57, lng: 136.65 },
+    });
+    expect((patch.days as Plan["days"])[1]).toEqual(p.days[1]);
+    expect(events).toEqual([
+      { type: "trips", trips: [trip], plans: [p] },
+      { type: "show_plan", planId: PLAN_ID },
+    ]);
+  });
+
+  it("choose_lodging: place_id が null なら宿を外し、泊まる地域だけに戻す", async () => {
+    const p = withNights();
+    p.days[0].lodging = { ...area, hotel: { name: "旅館かなざわ", url: "https://maps.google.com/?cid=A2", placeId: "A2", lat: 36.57, lng: 136.65 } };
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [p] });
+    vi.mocked(updatePlan).mockResolvedValue({ ok: true, value: p });
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [p] });
+    const { run } = setup();
+
+    const out = await run("choose_lodging", { plan_id: PLAN_ID, day: 1, place_id: null });
+
+    expect(out).toEqual({ ok: true, day: 1, area: "金沢駅", hotel: null });
+    expect(getLodging).not.toHaveBeenCalled();
+    expect((vi.mocked(updatePlan).mock.calls[0][1].days as Plan["days"])[0].lodging).toEqual(area);
+  });
+
+  it("choose_lodging: 宿を読めない・泊まらない日なら保存しない", async () => {
+    vi.mocked(getPlansWithTrips).mockResolvedValue({ trips: [trip], plans: [withNights()] });
+    vi.mocked(getLodging).mockResolvedValue(null);
+    const { run } = setup();
+
+    expect((await run("choose_lodging", { plan_id: PLAN_ID, day: 1, place_id: "A2" })).ok).toBe(false);
+    expect((await run("choose_lodging", { plan_id: PLAN_ID, day: 2, place_id: "A2" })).ok).toBe(false);
+    expect(updatePlan).not.toHaveBeenCalled();
+  });
+
+  it("choose_lodging: 形の正しくない place_id は受け付けない", () => {
+    const { tools } = setup();
+    const t = tools.find((x) => x.name === "choose_lodging")!;
+    expect(() => t.parse({ plan_id: PLAN_ID, day: 1, place_id: "../places:searchText" })).toThrow();
+  });
+
+  it("save_plan: 作り直すとき、同じ日に同じ泊まる地域なら、前に選んだ宿を引き継ぐ", async () => {
+    const hotel = { name: "旅館かなざわ", url: "https://maps.google.com/?cid=A2", placeId: "A2", lat: 36.57, lng: 136.65 };
+    const before: Plan = { ...plan(PLAN_ID, "電車"), days: [{ spots: [], legs: [], lodging: { ...area, hotel } }] };
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [before] });
+    vi.mocked(geocode).mockResolvedValue({ lat: 36.578, lng: 136.648 });
+    vi.mocked(updatePlan).mockResolvedValue({ ok: true, value: before });
+    const { run } = setup([]);
+
+    await run("save_plan", {
+      trip_id: TRIP_ID,
+      plan_id: PLAN_ID,
+      name: "電車",
+      days: [{ spots: [], legs: [{ from: "横浜駅", to: "金沢駅", mode: "train", minutes: 180, yen: 15000 }], lodging: "金沢駅" }],
+    });
+
+    expect((vi.mocked(updatePlan).mock.calls[0][1].days as Plan["days"])[0].lodging?.hotel).toEqual(hotel);
   });
 });

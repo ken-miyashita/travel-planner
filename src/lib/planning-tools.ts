@@ -10,14 +10,17 @@ import {
   comparisonRows,
   daySummary,
   formatDuration,
+  formatRating,
   formatYen,
   mainPlanOf,
   planTotals,
+  type Hotel,
   type LatLng,
   type Plan,
   type TransportOption,
 } from "./plan";
-import { buildPlanDays, draftDaysSchema } from "./plan-builder";
+import { buildPlanDays, carryHotels, draftDaysSchema } from "./plan-builder";
+import { LODGING_CANDIDATES, PLACE_ID_PATTERN, getLodging, searchLodging } from "./lodging-search";
 import type { PlanEvent } from "./plan-events";
 import { attachLegPaths } from "./route-path";
 import {
@@ -263,7 +266,10 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
         const built = await buildPlanDays(days, createResolver(supabase, loaded.trip));
         if (!built.ok) return fail(built.error);
         // 経路の線を、交通手段ごとに経路のサービスで求める（求められなければ直線）
-        const routed = await attachLegPaths(built.days);
+        let routed = await attachLegPaths(built.days);
+        // 作り直すときは、前に選んだ宿を引き継ぐ
+        const before = plan_id ? loaded.plans.find((p) => p.id === plan_id) : undefined;
+        if (before) routed = carryHotels(before.days, routed);
         const result = plan_id
           ? await updatePlan(plan_id, { name, days: routed })
           : await createPlan(trip_id, { name, days: routed });
@@ -327,6 +333,68 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
           columns: headers,
           rows: comparisonRows(plans).map((r) => ({ item: r.label, values: r.values })),
         });
+      },
+    }),
+    betaZodTool({
+      name: "find_lodging",
+      description:
+        `プランのある日の泊まる地域のまわりで、ホテルや旅館の候補を ${LODGING_CANDIDATES} つくらい探し、会話欄に宿の候補カード、地図に番号の印として出す。` +
+        "ユーザーが「宿の候補を出して」「どこに泊まれる？」のように宿を知りたがったときだけ使う。宿の名前を自分で考えて出さない。" +
+        "「温泉旅館がいい」「駅の近く」のような希望があれば wish に入れる。結果の place_id は、choose_lodging で使う。",
+      inputSchema: z.object({
+        plan_id: id,
+        day: z.number().int().min(1).max(14).describe("何日目の宿か（1 から）"),
+        wish: z.string().max(50).optional().describe("宿の希望。例: 「温泉旅館」「駅の近くのビジネスホテル」"),
+      }),
+      run: async ({ plan_id, day, wish }) => {
+        const { trips, plans } = await getPlansWithTrips([plan_id]);
+        const plan = plans[0];
+        if (!plan) return fail("そのプランは見つかりませんでした");
+        const lodging = plan.days[day - 1]?.lodging;
+        if (!lodging) return fail(`${day} 日目は泊まらない予定です。泊まる地域を決めてから探してください`);
+        const found = await searchLodging(lodging, wish);
+        if (!found.ok) return fail(found.error);
+        emit({ type: "trips", trips, plans });
+        emit({ type: "show_plan", planId: plan_id });
+        emit({ type: "widget", widget: { kind: "lodging_options", planId: plan_id, day, area: lodging.name, options: found.options } });
+        return JSON.stringify({
+          ok: true,
+          area: lodging.name,
+          candidates: found.options.map((o, i) => ({ number: i + 1, place_id: o.placeId, name: o.name, rating: formatRating(o.rating, o.ratingCount) })),
+        });
+      },
+    }),
+    betaZodTool({
+      name: "choose_lodging",
+      description:
+        "ユーザーが選んだ宿を、プランのその日の宿として残す。place_id は find_lodging の結果のものを使う（自分で作らない）。" +
+        "宿の名前とリンクはサーバーが読み直して入れる。泊まる地域は変わらない。宿を外して地域だけに戻すときは place_id を null にする。",
+      inputSchema: z.object({
+        plan_id: id,
+        day: z.number().int().min(1).max(14).describe("何日目の宿か（1 から）"),
+        place_id: z.string().regex(PLACE_ID_PATTERN).nullable().describe("find_lodging の結果の place_id。外すときは null"),
+      }),
+      run: async ({ plan_id, day, place_id }) => {
+        const { plans } = await getPlansWithTrips([plan_id]);
+        const plan = plans[0];
+        if (!plan) return fail("そのプランは見つかりませんでした");
+        const lodging = plan.days[day - 1]?.lodging;
+        if (!lodging) return fail(`${day} 日目は泊まらない予定です`);
+        let hotel: Hotel | undefined;
+        if (place_id) {
+          const place = await getLodging(place_id);
+          if (!place) return fail("その宿の情報を読めませんでした。find_lodging で探し直してください");
+          hotel = { name: place.name, url: place.url, placeId: place.placeId, lat: place.lat, lng: place.lng };
+        }
+        const days = plan.days.map((d, i) => {
+          if (i !== day - 1 || !d.lodging) return d;
+          const area = { name: d.lodging.name, lat: d.lodging.lat, lng: d.lodging.lng };
+          return { ...d, lodging: hotel ? { ...area, hotel } : area };
+        });
+        const result = await updatePlan(plan_id, { days });
+        if (!result.ok) return fail(result.error);
+        await sendTrip(emit, plan.tripId, plan_id);
+        return JSON.stringify({ ok: true, day, area: lodging.name, hotel: hotel?.name ?? null });
       },
     }),
   ];

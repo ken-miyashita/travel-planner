@@ -98,3 +98,13 @@ export async function buildPlanDays(draft: DraftDays, resolveName: Resolve): Pro
   }));
   return { ok: true, days };
 }
+
+// プランを作り直すとき、前に選んだ宿を引き継ぐ。同じ日に、同じ泊まる地域のままなら残す
+// （AI は宿を書かないので、引き継がないと作り直すたびに宿が外れてしまう）
+export function carryHotels(before: PlanDay[], after: PlanDay[]): PlanDay[] {
+  return after.map((day, i) => {
+    const hotel = before[i]?.lodging?.hotel;
+    if (!day.lodging || !hotel || before[i].lodging?.name !== day.lodging.name) return day;
+    return { ...day, lodging: { ...day.lodging, hotel } };
+  });
+}

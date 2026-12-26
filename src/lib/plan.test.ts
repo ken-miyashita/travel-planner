@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatRating,
+  lodgingPosition,
+  planPoints as planPointsForHotel,
   comparisonHeaders,
   comparisonRows,
   daySummary,
@@ -172,5 +175,40 @@ describe("SAMPLE_PLANS", () => {
       expect(p.days[p.days.length - 1].lodging).toBeNull();
       for (const d of p.days.slice(0, -1)) expect(d.lodging).not.toBeNull();
     }
+  });
+});
+
+describe("formatRating", () => {
+  it("評価と件数を「★4.3（1,234 件）」の形にする", () => {
+    expect(formatRating(4.25, 1234)).toBe("★4.3（1,234 件）");
+    expect(formatRating(4, null)).toBe("★4.0");
+    expect(formatRating(null, 10)).toBe("評価なし");
+  });
+});
+
+describe("lodgingPosition", () => {
+  const area = { name: "金沢駅", lat: 36.578, lng: 136.648 };
+
+  it("宿を選んでいて位置が分かれば、宿の位置", () => {
+    expect(lodgingPosition({ ...area, hotel: { name: "宿", url: "https://maps.google.com/", lat: 36.57, lng: 136.65 } })).toEqual({ lat: 36.57, lng: 136.65 });
+  });
+
+  it("宿がない・宿の位置がなければ、泊まる地域の位置", () => {
+    expect(lodgingPosition(area)).toEqual({ lat: 36.578, lng: 136.648 });
+    expect(lodgingPosition({ ...area, hotel: { name: "宿", url: "https://maps.google.com/" } })).toEqual({ lat: 36.578, lng: 136.648 });
+  });
+});
+
+describe("planPoints（選んだ宿）", () => {
+  it("宿の位置が分かれば、地図を合わせる点に入れる", () => {
+    const origin = { name: "横浜駅", lat: 35.46, lng: 139.62 };
+    const trip = { id: "t", name: "北陸旅行", status: "planning" as const, origin, when: null };
+    const lodging = { name: "金沢駅", lat: 36.578, lng: 136.648, hotel: { name: "宿", url: "https://maps.google.com/", lat: 36.57, lng: 136.65 } };
+    const plan = { id: "p", tripId: "t", name: "電車", status: "draft" as const, days: [{ spots: [], legs: [], lodging }] };
+    expect(planPointsForHotel(trip, plan)).toEqual([
+      { lat: 35.46, lng: 139.62 },
+      { lat: 36.578, lng: 136.648 },
+      { lat: 36.57, lng: 136.65 },
+    ]);
   });
 });

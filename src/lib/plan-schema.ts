@@ -39,7 +39,16 @@ const leg = z.object({
   pathSource: z.enum(["routes_api", "transitous", "straight"]).optional(),
 });
 
-const lodging = spot.extend({ hotel: z.object({ name, url: httpUrl }).optional() });
+const hotel = z
+  .object({
+    name,
+    url: httpUrl,
+    placeId: z.string().regex(/^[A-Za-z0-9_-]{1,300}$/).optional(),
+    lat: latLng.lat.optional(),
+    lng: latLng.lng.optional(),
+  })
+  .refine((h) => (h.lat == null) === (h.lng == null), "緯度と経度はそろえて入れる");
+const lodging = spot.extend({ hotel: hotel.optional() });
 
 const day = z.object({
   spots: z.array(spot).max(MAX_SPOTS_PER_DAY),

@@ -15,6 +15,7 @@ export type ToolPermission =
   | "write_plans" // プランを作る・直す
   | "delete_trips_plans" // 旅行・プランを消す（ほかの書き込みより危ないので分ける）
   | "write_home" // 設定の自宅を書く
+  | "search_places" // 外の場所検索（Google の Places API）に問い合わせる。使うたびに費用の数に入る
   | "show_on_screen"; // 画面（会話欄・プランカード・地図）に出すだけ。データには触れない
 
 // ツールごとの権限
@@ -38,6 +39,8 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly ToolPermission[]
   delete_plan: ["delete_trips_plans", "show_on_screen"],
   show_plan: ["read_trips", "show_on_screen"],
   compare_plans: ["read_trips", "show_on_screen"],
+  find_lodging: ["read_trips", "search_places", "show_on_screen"],
+  choose_lodging: ["read_trips", "search_places", "write_plans", "show_on_screen"],
 };
 
 // AI パネルのチャット（/api/chat）で許す権限
@@ -48,6 +51,7 @@ export const CHAT_ALLOWED_PERMISSIONS: ReadonlySet<ToolPermission> = new Set<Too
   "write_plans",
   "delete_trips_plans",
   "write_home",
+  "search_places",
   "show_on_screen",
 ]);
 
