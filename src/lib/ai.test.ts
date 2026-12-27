@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CHAT_SYSTEM, selectedPlacesPrompt } from "./ai";
 
 describe("selectedPlacesPrompt", () => {
@@ -21,5 +21,23 @@ describe("CHAT_SYSTEM", () => {
   it("旅行とプランを「箱」のような言葉で言い換えないよう伝える", () => {
     expect(CHAT_SYSTEM).toContain("「旅行」「プラン」とだけ呼び");
     expect(CHAT_SYSTEM).toContain("「箱」");
+  });
+});
+
+describe("extractPlaces のシステムプロンプト", () => {
+  it("施設のページでは施設名を main_place にし、地名は places に入れるよう伝える", async () => {
+    const parse = vi.fn().mockResolvedValue({
+      stop_reason: "end_turn",
+      parsed_output: { main_place: "富山市ガラス美術館", places: ["富山市"] },
+    });
+    vi.resetModules();
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { parse }; } }));
+    const { extractPlaces } = await import("./ai");
+    const result = await extractPlaces({ url: "https://example.com/", pageTitle: null, text: "本文" });
+    const system = parse.mock.calls[0][0].system as string;
+    expect(system).toContain("施設の名称を main_place");
+    expect(system).toContain("places に入れて");
+    expect(result).toEqual({ main_place: "富山市ガラス美術館", places: ["富山市ガラス美術館", "富山市"] });
+    vi.doUnmock("@anthropic-ai/sdk");
   });
 });
