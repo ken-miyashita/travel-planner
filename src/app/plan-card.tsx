@@ -22,7 +22,7 @@ import { usePlans } from "./plans";
 // （docs/ui-components.md）。ポップアップ列はこの下から始まる。旅行の名前とプランの名前を両方出す。
 // 「詳しく」でプラン詳細が開く。
 export function PlanCard() {
-  const { shownTrip, shownPlan, setPlanCardHeight } = usePlans();
+  const { shownTrip, shownPlan, plans, showPlan, setPlanCardHeight } = usePlans();
   const [openId, setOpenId] = useState<string | null>(null);
   const rootRef = useRef<HTMLElement>(null);
   const visible = Boolean(shownPlan && shownTrip);
@@ -46,6 +46,7 @@ export function PlanCard() {
   const trip = shownTrip;
   const open = openId === plan.id; // 別のプランに切り替えたら閉じる
   const totals = planTotals(plan);
+  const tripPlans = plans.filter((p) => p.tripId === trip.id);
 
   return (
     // 位置と幅は、ポップアップ列（saved-pages-map.tsx の COLUMN_*）にそろえる。
@@ -57,9 +58,21 @@ export function PlanCard() {
       className="fixed top-16 left-4 z-10 flex max-h-[50vh] w-72 min-h-0 flex-col rounded-xl border-2 border-zinc-900 bg-white p-3 text-sm text-zinc-900 shadow-lg dark:border-zinc-100 dark:bg-zinc-950 dark:text-zinc-100"
     >
       <div className="flex flex-none items-start justify-between gap-2">
-        <h3 className="leading-snug">
+        <h3 className="min-w-0 leading-snug">
           <span className="block text-xs text-zinc-600 dark:text-zinc-400">{trip.name}</span>
-          <span className="font-bold">プラン: {plan.name}</span>
+          {/* 同じ旅行のプランを切り替えるドロップダウンメニュー */}
+          <select
+            aria-label="プランを切り替える"
+            value={plan.id}
+            onChange={(e) => showPlan(e.target.value)}
+            className="mt-0.5 w-full max-w-full rounded border border-zinc-300 bg-white px-1 py-0.5 font-bold dark:border-zinc-700 dark:bg-zinc-950"
+          >
+            {tripPlans.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}（{PLAN_STATUS_LABEL[p.status]}）
+              </option>
+            ))}
+          </select>
         </h3>
         <PlanStatusBadge status={plan.status} />
       </div>
