@@ -46,9 +46,9 @@ body {
     @apply rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700;
   }
   .button {
-    @apply rounded-md bg-foreground px-4 py-2 text-background disabled:opacity-50;
+    @apply rounded-md bg-foreground px-4 py-2 text-background cursor-pointer disabled:cursor-default disabled:opacity-50;
   }
   .button-secondary {
-    @apply rounded-md border border-zinc-300 px-4 py-2 dark:border-zinc-700;
+    @apply cursor-pointer rounded-md border border-zinc-300 px-4 py-2 disabled:cursor-default dark:border-zinc-700;
   }
 }
