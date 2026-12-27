@@ -22,6 +22,10 @@ describe("CHAT_SYSTEM", () => {
     expect(CHAT_SYSTEM).toContain("「旅行」「プラン」とだけ呼び");
     expect(CHAT_SYSTEM).toContain("「箱」");
   });
+
+  it("複数のプランが話題になったら、比較表を自分から提案するよう伝える", () => {
+    expect(CHAT_SYSTEM).toContain("「比較表を見せましょうか？」");
+  });
 });
 
 describe("extractPlaces のシステムプロンプト", () => {
