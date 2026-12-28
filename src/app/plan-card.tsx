@@ -114,7 +114,7 @@ export function PlanCard() {
 }
 
 // プラン詳細: 日ごとの回る場所・移動の区間・泊まる場所
-function PlanDetail({ plan }: { plan: Plan }) {
+export function PlanDetail({ plan }: { plan: Plan }) {
   const sources = [...new Set(plan.days.flatMap((d) => d.legs.map((l) => VALUE_SOURCE_LABEL[l.source])))];
   return (
     <div className="mt-2 space-y-3 border-t border-zinc-200 pt-2 dark:border-zinc-800">

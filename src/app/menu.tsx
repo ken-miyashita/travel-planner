@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from "react";
 const ITEMS = [
   { href: "/register", label: "Web ページ登録" },
   { href: "/list", label: "Web ページ一覧" },
+  { href: "/trips", label: "旅行一覧" },
   { href: "/settings", label: "設定" },
 ];
 
-// 左上のハンバーガーメニュー。押すと 3 つの項目を縦に出す。
+// 左上のハンバーガーメニュー。押すと 4 つの項目を縦に出す。
 export function Menu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
