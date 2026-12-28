@@ -8,6 +8,9 @@ import { geocode } from "@/lib/geocode";
 import { contentColumns, savePage } from "@/lib/save-page";
 import { placePath } from "@/lib/place-path";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
+import { isAiConfigured } from "@/lib/ai";
+import { loadKnownTags, tagAfterSave, tagUntaggedPages } from "@/lib/tag-pages";
+import { editedTags } from "@/lib/tags";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -27,14 +30,17 @@ export async function addSavedPage(_prev: FormState, formData: FormData): Promis
 
   const result = await savePage(supabase, user.id, fields);
   if (!result.ok) return { error: result.error };
+  tagAfterSave(supabase, fields.url);
 
   // 保存したら地図に戻る
   revalidatePath("/");
   redirect("/");
 }
 
+// tagsBefore は、編集画面を開いたときのタグ
 export async function updateSavedPage(
   id: string,
+  tagsBefore: string[],
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
@@ -55,6 +61,10 @@ export async function updateSavedPage(
     content = await fetchPage(fields.url).catch(() => null);
   }
 
+  // 選んだタグ（チェックボックス）と、新しく入力したタグ
+  const chosen = [...formData.getAll("tags").map(String), ...parseTags(String(formData.get("new_tags") ?? ""))];
+  const tags = editedTags(tagsBefore, chosen, await loadKnownTags(supabase));
+
   const location = await geocode(fields.title);
   const { error } = await supabase
     .from("saved_pages")
@@ -63,6 +73,7 @@ export async function updateSavedPage(
       lat: location?.lat ?? null,
       lng: location?.lng ?? null,
       ...contentColumns(content),
+      ...(tags ? { tags, tagged_at: new Date().toISOString() } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
@@ -71,6 +82,21 @@ export async function updateSavedPage(
   // 更新したらまとめ画面に戻る（地名を直したときは、直した先の場所のまとめ）
   revalidatePath("/", "layout");
   redirect(placePath(fields.title));
+}
+
+export type TagPagesState = { error?: string };
+
+// 一覧画面のボタン: まだタグを付けていないページに、AI が最大 10 件ずつ付ける
+export async function tagSavedPages(): Promise<TagPagesState> {
+  const { supabase } = await requireUser();
+  if (!isAiConfigured()) return { error: "AI が未設定です（ANTHROPIC_API_KEY）" };
+  try {
+    const { failed } = await tagUntaggedPages(supabase);
+    revalidatePath("/list");
+    return failed > 0 ? { error: `${failed} 件はタグを付けられませんでした。少し待ってから、もう一度押してください` } : {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function deleteSavedPage(id: string) {

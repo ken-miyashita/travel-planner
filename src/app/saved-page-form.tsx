@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import type { FormState } from "./actions";
+import { TagField } from "./tag-field";
 
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
-  defaults?: { title: string; url: string; related_places: string[] };
+  defaults?: { title: string; url: string; related_places: string[]; tags: string[] };
   titleOptional?: boolean; // 保存のときは地名と関連地名を空にでき、AI がページから決める
+  tagOptions?: string[]; // 今あるタグの一覧。指定するとタグ欄を出す（編集のとき。保存のときは AI があとで付ける）
   cancelHref?: string; // 指定すると「キャンセル」ボタンを出す
 };
 
-// 保存と編集で共通のフォーム（地名・URL・関連地名）
-export function SavedPageForm({ action, submitLabel, defaults, titleOptional, cancelHref }: Props) {
+// 保存と編集で共通のフォーム（地名・URL・関連地名。編集ではタグも）
+export function SavedPageForm({ action, submitLabel, defaults, titleOptional, tagOptions, cancelHref }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
 
   return (
@@ -30,6 +32,7 @@ export function SavedPageForm({ action, submitLabel, defaults, titleOptional, ca
         <span className="text-sm">関連地名（カンマか「、」で区切る）{titleOptional && "（空なら AI がページから決めます）"}</span>
         <input name="related_places" defaultValue={defaults?.related_places.join(", ")} className="input" placeholder="嵐山, 清水寺" />
       </label>
+      {tagOptions && <TagField options={tagOptions} selected={defaults?.tags ?? []} />}
       {state.error && <p className="text-sm text-red-700 dark:text-red-400">{state.error}</p>}
       <div className="flex gap-3">
         <button type="submit" disabled={pending} className="button">

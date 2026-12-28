@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { savePage } from "@/lib/save-page";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
+import { tagAfterSave } from "@/lib/tag-pages";
 
 // Chrome 拡張からの保存。拡張は Supabase に直接ログインし、そのアクセストークンを
 // Authorization: Bearer で送ってくる。トークンの本人として Supabase に書き込むので、
@@ -30,5 +31,6 @@ export async function POST(request: Request) {
     related_places: typeof body?.related_places === "string" ? parseTags(body.related_places) : [],
   });
   if (!result.ok) return Response.json({ error: result.error }, { status: result.duplicate ? 409 : 422 });
+  tagAfterSave(supabase, url);
   return Response.json({ title: result.title, related_places: result.related_places }, { status: 201 });
 }

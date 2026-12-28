@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { placePath } from "@/lib/place-path";
 import { listSavedPages, type SavedPage } from "@/lib/saved-pages";
+import { TagPagesButton } from "./tag-pages-button";
 
 // 一覧画面: 保存したすべてのページを並べる。位置が見つからず地図に出ないものも含む。
 export default function ListPage() {
@@ -19,6 +20,7 @@ export default function ListPage() {
 
 async function SavedPagesSection() {
   const pages = await listSavedPages();
+  const untagged = pages.filter((p) => p.tagged_at == null).length;
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-semibold">
@@ -27,6 +29,7 @@ async function SavedPagesSection() {
           <span className="ml-1 text-base font-normal text-zinc-500">（{pages.length} 件）</span>
         )}
       </h1>
+      {untagged > 0 && <TagPagesButton count={untagged} />}
       {pages.length === 0 ? (
         <p className="text-zinc-500">まだ保存した場所はありません。</p>
       ) : (
@@ -57,8 +60,20 @@ function SavedPageList({ pages }: { pages: SavedPage[] }) {
               位置が見つからず、地図には出ていません（地名を直して更新すると探し直します）
             </p>
           )}
+          {page.tags.length > 0 && (
+            <ul aria-label="タグ" className="flex flex-wrap gap-2">
+              {page.tags.map((tag) => (
+                <li
+                  key={tag}
+                  className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100"
+                >
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          )}
           {page.related_places.length > 0 && (
-            <ul className="flex flex-wrap gap-2">
+            <ul aria-label="関連地名" className="flex flex-wrap gap-2">
               {page.related_places.map((name) => (
                 <li key={name} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
                   {name}
