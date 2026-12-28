@@ -74,3 +74,4 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 - `docs/plan-develop-automation.md`: 開発自動化の計画（段階 1〜7、完了）。今も使う決まりは `.claude/rules/` に移した
 - `docs/plan-develop-voice.md`: 地図で選んだ地点について AI と声で話す機能の計画（段階 1〜4、完了）。仕様は `docs/spec.md` の「AI と話す」に移した
 - `docs/plan-develop-interactive-planning.md`: AI と会話して旅行プランを立てる機能の計画（段階 1〜5、完了）。仕様は `docs/spec.md` の「AI と旅行プランを立てる」に移した
+- `docs/plan-develop-tags.md`: 季節や楽しみ方のタグで場所を提案する機能の計画（段階 1〜3、完了）。仕様は `docs/spec.md` の「AI による地名の抽出とタグ付け」と「AI と話す」に移した
