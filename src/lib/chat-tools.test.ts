@@ -75,6 +75,7 @@ function fakeSupabase(opts: { pages?: ToolPage[]; summary?: string | null } = {}
       ...writes,
       select: () => query,
       eq: () => query,
+      in: async () => ({ data: [], error: null }),
       order: async () => ({ data: opts.pages ?? pages, error: null }),
       maybeSingle: async () => ({
         data: opts.summary === undefined || opts.summary === null ? null : { summary: opts.summary },
@@ -128,14 +129,16 @@ describe("createChatTools", () => {
     return { run: t.run as (input: unknown) => Promise<unknown> };
   }
 
-  it("ツールは 3 つで、どれも読むだけ", async () => {
-    const { client, writes, tables } = fakeSupabase({ summary: "要約" });
+  it("ツールは 4 つで、どれも読むだけ", async () => {
+    const tagged = pages.map((p) => ({ ...p, tags: ["春"], tagged_at: null }));
+    const { client, writes, tables } = fakeSupabase({ summary: "要約", pages: tagged });
     const tools = createChatTools(client);
 
-    expect(tools.map((t) => t.name).sort()).toEqual(["count_pages", "get_place", "search_pages"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["count_pages", "find_places_by_tags", "get_place", "search_pages"]);
     await tool(tools, "search_pages").run({ query: "京都" });
     await tool(tools, "count_pages").run({ by: "related_place" });
     await tool(tools, "get_place").run({ place: "清水寺" });
+    await tool(tools, "find_places_by_tags").run({ season: "春" });
 
     for (const fn of Object.values(writes)) expect(fn).not.toHaveBeenCalled();
     expect(new Set(tables)).toEqual(new Set(["saved_pages", "place_summaries"]));

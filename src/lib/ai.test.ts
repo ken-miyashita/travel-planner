@@ -23,6 +23,10 @@ describe("CHAT_SYSTEM", () => {
     expect(CHAT_SYSTEM).toContain("「箱」");
   });
 
+  it("季節や楽しみ方で相談されたら、タグで探して勧めるよう伝える", () => {
+    expect(CHAT_SYSTEM).toContain("find_places_by_tags で保存した場所を探し、2〜3 か所を");
+  });
+
   it("複数のプランが話題になったら、比較表を自分から提案するよう伝える", () => {
     expect(CHAT_SYSTEM).toContain("「比較表を見せましょうか？」");
   });

@@ -221,7 +221,7 @@ describe("POST /api/chat（ツールの権限）", () => {
     }
   });
 
-  it("AI に渡すツールは、この 18 個だけ（いつのまにか増えないように、名前を書いて確かめる）", async () => {
+  it("AI に渡すツールは、この 19 個だけ（いつのまにか増えないように、名前を書いて確かめる）", async () => {
     vi.mocked(runChat).mockResolvedValue({ refused: false });
 
     await events(await POST(request(conversation)));
@@ -235,6 +235,7 @@ describe("POST /api/chat（ツールの権限）", () => {
       "delete_plan",
       "delete_trip",
       "find_lodging",
+      "find_places_by_tags",
       "get_place",
       "list_trips",
       "propose_transport_options",

@@ -37,7 +37,7 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 - プランの経路の線は、保存するときにサーバーで求める（`src/lib/route-path.ts`）。車は Routes API、電車は Transitous（無料の経路検索。キーはいらない）。求められなければ直線にする。Transitous の利用条件で、`User-Agent` にアプリの名前・版・連絡先を入れ、地図に出典（Transitous と OpenStreetMap）のリンクを出す。利用条件にソースコードの公開（OSI のライセンス）があるので、リポジトリは MIT ライセンス（`LICENSE`）にしている
 - プランの宿の候補は、Places API (New) で探す（`src/lib/lodging-search.ts`、サーバー用のキー）。宿の名前とリンクは AI に書かせず、選んだときにサーバーが ID から読み直す
 - 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名や関連地名（`related_places`）が空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）
-- 季節と楽しみ方のタグ（`tags`）は、保存の返事を返したあとに `after` で Claude が付ける（`src/lib/tag-pages.ts`）。タグの一覧と、AI の答えを整える決まりは `src/lib/tags.ts`。`tagged_at` が null のページは、まだ付けていない。タグ付けでは `updated_at` を変えない（場所の要約が作り直しになる）
+- 季節と楽しみ方のタグ（`tags`）は、保存の返事を返したあとに `after` で Claude が付ける（`src/lib/tag-pages.ts`）。タグの一覧と、AI の答えを整える決まりは `src/lib/tags.ts`。`tagged_at` が null のページは、まだ付けていない。タグ付けでは `updated_at` を変えない（場所の要約が作り直しになる）。チャットの AI は `find_places_by_tags`（`src/lib/tag-tools.ts`）でタグから場所を探す
 - 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
 - 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
 - 保存処理の本体は `src/lib/save-page.ts`。画面のフォーム（`src/app/actions.ts`）と Chrome 拡張用の API（`src/app/api/pages/route.ts`）の両方から使う
