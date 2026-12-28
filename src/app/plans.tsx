@@ -40,10 +40,17 @@ function readSampleFlag(): boolean {
   return process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).has("plan-sample");
 }
 
-export function PlansProvider({ children }: { children: ReactNode }) {
+// 旅行一覧の「検討」から来たときは、その旅行とプランを最初から持ち、決定したプラン（なければ最初のプラン）を出す
+export type InitialPlans = { trips: Trip[]; plans: Plan[] };
+
+export function PlansProvider({ children, initial }: { children: ReactNode; initial?: InitialPlans }) {
   // URL はブラウザの中でしか分からない（サーバーでの描画では false）
   const sample = useSyncExternalStore(noopSubscribe, readSampleFlag, () => false);
-  const [state, dispatch] = useReducer(applyPlanEvent, EMPTY_PLAN_STATE);
+  const [state, dispatch] = useReducer(applyPlanEvent, initial, (init) => {
+    if (!init || init.plans.length === 0) return EMPTY_PLAN_STATE;
+    const main = mainPlanOf(init.plans[0].tripId, init.plans);
+    return { ...EMPTY_PLAN_STATE, trips: init.trips, plans: init.plans, shownId: main?.id ?? null };
+  });
   const trips = sample ? SAMPLE_TRIPS : state.trips;
   const plans = sample ? SAMPLE_PLANS : state.plans;
   // 見本では、画面で選んだプランを出す（はじめは最初のプラン）
