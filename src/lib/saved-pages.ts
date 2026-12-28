@@ -4,7 +4,9 @@ export type SavedPage = {
   id: string;
   url: string;
   title: string;
-  related_places: string[];
+  related_places: string[]; // ページに出てくる地名
+  tags: string[]; // 季節・楽しみ方
+  tagged_at: string | null; // タグを付けた日時。null ならまだ付けていない
   lat: number | null;
   lng: number | null;
   page_title: string | null;
@@ -13,7 +15,7 @@ export type SavedPage = {
   updated_at: string;
 };
 
-const COLUMNS = "id, url, title, related_places, lat, lng, page_title, image_urls, created_at, updated_at";
+const COLUMNS = "id, url, title, related_places, tags, tagged_at, lat, lng, page_title, image_urls, created_at, updated_at";
 
 export async function listSavedPages(): Promise<SavedPage[]> {
   const { supabase } = await requireUser();
@@ -48,7 +50,7 @@ export async function listPagesForPlace(place: string): Promise<(SavedPage & { p
   return data;
 }
 
-// 「京都, 嵐山、清水寺」のような、区切って並べた入力を配列にする（関連地名の欄で使う）
+// 「京都, 嵐山、清水寺」のような、区切って並べた入力を配列にする（関連地名と新しいタグの欄で使う）
 export function parseTags(input: string): string[] {
   const names = input
     .split(/[,、，]/)

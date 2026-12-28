@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import { deleteSavedPage, updateSavedPage } from "@/app/actions";
 import { SavedPageForm } from "@/app/saved-page-form";
 import { placePath } from "@/lib/place-path";
+import { requireUser } from "@/lib/auth";
 import { getSavedPage } from "@/lib/saved-pages";
+import { loadKnownTags } from "@/lib/tag-pages";
 
 export default function EditPage({ params }: PageProps<"/pages/[id]/edit">) {
   return (
@@ -20,6 +22,8 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const page = await getSavedPage(id);
   if (!page) notFound();
+  const { supabase } = await requireUser();
+  const tagOptions = await loadKnownTags(supabase);
 
   return (
     <>
@@ -28,9 +32,10 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
       </Link>
       <h1 className="text-2xl font-semibold">保存した場所を編集</h1>
       <SavedPageForm
-        action={updateSavedPage.bind(null, page.id)}
+        action={updateSavedPage.bind(null, page.id, page.tags)}
         submitLabel="更新"
-        defaults={{ title: page.title, url: page.url, related_places: page.related_places }}
+        defaults={{ title: page.title, url: page.url, related_places: page.related_places, tags: page.tags }}
+        tagOptions={tagOptions}
       />
       <form action={deleteSavedPage.bind(null, page.id)}>
         <button type="submit" className="button-secondary text-red-700 dark:text-red-400">

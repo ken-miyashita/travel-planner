@@ -1,10 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { savePage } from "@/lib/save-page";
+import { tagAfterSave } from "@/lib/tag-pages";
 import { POST } from "./route";
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/save-page", () => ({ savePage: vi.fn() }));
+vi.mock("@/lib/tag-pages", () => ({ tagAfterSave: vi.fn() }));
 // parseHttpUrl・parseTags は本物を使い、auth（Next.js の cookies など）だけモックにする
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn() }));
 
@@ -100,6 +102,20 @@ describe("POST /api/pages", () => {
       title: "金閣寺",
       related_places: ["京都", "紅葉"],
     });
+  });
+
+  it("保存できたら、あとでタグを付けるよう頼む", async () => {
+    await POST(request({ url: "https://example.com/kinkaku" }));
+
+    expect(tagAfterSave).toHaveBeenCalledWith(fakeClient, "https://example.com/kinkaku");
+  });
+
+  it("保存できなかったら、タグは付けない", async () => {
+    vi.mocked(savePage).mockResolvedValue({ ok: false, error: "すでに取り込んであります", duplicate: true });
+
+    await POST(request({ url: "https://example.com/" }));
+
+    expect(tagAfterSave).not.toHaveBeenCalled();
   });
 
   it("地名と関連地名が文字列でなければ、空として扱う", async () => {
