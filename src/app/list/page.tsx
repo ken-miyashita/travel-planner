@@ -57,11 +57,11 @@ function SavedPageList({ pages }: { pages: SavedPage[] }) {
               位置が見つからず、地図には出ていません（地名を直して更新すると探し直します）
             </p>
           )}
-          {page.tags.length > 0 && (
+          {page.related_places.length > 0 && (
             <ul className="flex flex-wrap gap-2">
-              {page.tags.map((tag) => (
-                <li key={tag} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
-                  {tag}
+              {page.related_places.map((name) => (
+                <li key={name} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">
+                  {name}
                 </li>
               ))}
             </ul>

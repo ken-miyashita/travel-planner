@@ -20,15 +20,15 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) return Response.json({ error: "ログインの期限が切れています" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { url?: unknown; title?: unknown; tags?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { url?: unknown; title?: unknown; related_places?: unknown } | null;
   const url = parseHttpUrl(typeof body?.url === "string" ? body.url : "");
   if (!url) return Response.json({ error: "http / https のページだけ保存できます" }, { status: 400 });
 
   const result = await savePage(supabase, data.user.id, {
     url,
     title: typeof body?.title === "string" ? body.title.trim() : "",
-    tags: typeof body?.tags === "string" ? parseTags(body.tags) : [],
+    related_places: typeof body?.related_places === "string" ? parseTags(body.related_places) : [],
   });
   if (!result.ok) return Response.json({ error: result.error }, { status: result.duplicate ? 409 : 422 });
-  return Response.json({ title: result.title, tags: result.tags }, { status: 201 });
+  return Response.json({ title: result.title, related_places: result.related_places }, { status: 201 });
 }

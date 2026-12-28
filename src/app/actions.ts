@@ -14,9 +14,9 @@ export type FormState = { error?: string; ok?: boolean };
 function readFields(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const url = parseHttpUrl(String(formData.get("url") ?? ""));
-  const tags = parseTags(String(formData.get("tags") ?? ""));
+  const related_places = parseTags(String(formData.get("related_places") ?? ""));
   if (!url) return { error: "URL は http:// か https:// で始まる形で入れてください" } as const;
-  return { title, url, tags } as const;
+  return { title, url, related_places } as const;
 }
 
 // 保存: 中身は src/lib/save-page.ts（Chrome 拡張からの保存と共通）

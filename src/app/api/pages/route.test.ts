@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
   vi.mocked(createClient).mockReturnValue(fakeClient as never);
   getUser.mockReset().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
-  vi.mocked(savePage).mockResolvedValue({ ok: true, title: "金閣寺", tags: ["金閣寺", "京都"] });
+  vi.mocked(savePage).mockResolvedValue({ ok: true, title: "金閣寺", related_places: ["金閣寺", "京都"] });
 });
 
 describe("POST /api/pages", () => {
@@ -90,22 +90,22 @@ describe("POST /api/pages", () => {
     expect(savePage).not.toHaveBeenCalled();
   });
 
-  it("保存できたら 201 で、地名とタグを返す", async () => {
-    const res = await POST(request({ url: " https://example.com/kinkaku ", title: " 金閣寺 ", tags: "京都、紅葉" }));
+  it("保存できたら 201 で、地名と関連地名を返す", async () => {
+    const res = await POST(request({ url: " https://example.com/kinkaku ", title: " 金閣寺 ", related_places: "京都、紅葉" }));
 
     expect(res.status).toBe(201);
-    expect(await res.json()).toEqual({ title: "金閣寺", tags: ["金閣寺", "京都"] });
+    expect(await res.json()).toEqual({ title: "金閣寺", related_places: ["金閣寺", "京都"] });
     expect(savePage).toHaveBeenCalledWith(fakeClient, "user-1", {
       url: "https://example.com/kinkaku",
       title: "金閣寺",
-      tags: ["京都", "紅葉"],
+      related_places: ["京都", "紅葉"],
     });
   });
 
-  it("地名とタグが文字列でなければ、空として扱う", async () => {
-    await POST(request({ url: "https://example.com/", title: 1, tags: ["京都"] }));
+  it("地名と関連地名が文字列でなければ、空として扱う", async () => {
+    await POST(request({ url: "https://example.com/", title: 1, related_places: ["京都"] }));
 
-    expect(savePage).toHaveBeenCalledWith(fakeClient, "user-1", { url: "https://example.com/", title: "", tags: [] });
+    expect(savePage).toHaveBeenCalledWith(fakeClient, "user-1", { url: "https://example.com/", title: "", related_places: [] });
   });
 
   it("保存できなかったら 422 で、理由を返す", async () => {
