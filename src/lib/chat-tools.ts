@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { createTagTools } from "./tag-tools";
 
 // チャットで AI が使うツール。保存したデータを読むだけで、書き換える関数は置かない
 // （docs/plan-develop-voice.md の「データは読むだけ」）。
@@ -105,8 +106,8 @@ export function createChatTools(supabase: SupabaseClient) {
       description:
         "ユーザーが保存したページを、地名・関連地名・ページの題名で探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
         `結果は最大 ${SEARCH_LIMIT} 件で、total は見つかった全件数。` +
-        "場所の名前や地域、テーマ（紅葉・温泉・夜景など）が出てきたら、まずこれで保存したページがあるかを調べる。" +
-        "使う場面の例: 「京都で保存した場所は？」「紅葉が見られる所はある？」「北海道に行くならどこ？」「前に保存した温泉ってどこだっけ」。",
+        "場所の名前や地域が出てきたら、まずこれで保存したページがあるかを調べる。季節や楽しみ方（春・温泉・夜景など）で探すときは find_places_by_tags を先に使い、見つからなければこれで探す。" +
+        "使う場面の例: 「京都で保存した場所は？」「北海道に行くならどこ？」「清水寺のページ、保存してあったっけ」。",
       inputSchema: z.object({
         query: z.string().min(1).describe("探す言葉。例: 「京都」「紅葉」「京都 寺」"),
       }),
@@ -139,5 +140,6 @@ export function createChatTools(supabase: SupabaseClient) {
       run: async ({ place }) => JSON.stringify(await getPlaceInfo(supabase, await pages(), place)),
       eager_input_streaming: true,
     }),
+    ...createTagTools(supabase), // 季節や楽しみ方のタグから探す
   ];
 }

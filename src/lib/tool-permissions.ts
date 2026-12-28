@@ -24,6 +24,7 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly ToolPermission[]
   search_pages: ["read_pages"],
   count_pages: ["read_pages"],
   get_place: ["read_pages"],
+  find_places_by_tags: ["read_pages"], // src/lib/tag-tools.ts
 
   // 旅行プランを作る（src/lib/planning-tools.ts）
   start_planning: ["read_trips", "show_on_screen"],
