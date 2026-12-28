@@ -29,7 +29,8 @@ async function HomeContent({ searchParams }: { searchParams: Promise<{ trip?: st
     <main className="fixed inset-0">
       {/* 地図で選んだ場所を、AI パネルでも話題にする。プランは、左の列のプランカードと地図の経路の両方に出す */}
       <SelectedPlacesProvider>
-        <PlansProvider initial={initial}>
+        {/* key: 地図画面が残っていても、旅行ごとに作り直して、初期値（その旅行のプラン）を確実に使う */}
+        <PlansProvider key={found?.trip.id ?? "none"} initial={initial}>
           <Suspense fallback={<p className="p-6 pt-20 text-zinc-500">読み込み中…</p>}>
             <MapSection />
           </Suspense>
