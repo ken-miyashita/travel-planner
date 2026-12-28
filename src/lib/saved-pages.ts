@@ -4,7 +4,7 @@ export type SavedPage = {
   id: string;
   url: string;
   title: string;
-  tags: string[];
+  related_places: string[];
   lat: number | null;
   lng: number | null;
   page_title: string | null;
@@ -13,7 +13,7 @@ export type SavedPage = {
   updated_at: string;
 };
 
-const COLUMNS = "id, url, title, tags, lat, lng, page_title, image_urls, created_at, updated_at";
+const COLUMNS = "id, url, title, related_places, lat, lng, page_title, image_urls, created_at, updated_at";
 
 export async function listSavedPages(): Promise<SavedPage[]> {
   const { supabase } = await requireUser();
@@ -48,13 +48,13 @@ export async function listPagesForPlace(place: string): Promise<(SavedPage & { p
   return data;
 }
 
-// 「京都, 嵐山、清水寺」のような入力をタグの配列にする
+// 「京都, 嵐山、清水寺」のような、区切って並べた入力を配列にする（関連地名の欄で使う）
 export function parseTags(input: string): string[] {
-  const tags = input
+  const names = input
     .split(/[,、，]/)
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
-  return [...new Set(tags)];
+  return [...new Set(names)];
 }
 
 // http / https の URL だけを受け付ける（javascript: などのリンクを防ぐ）

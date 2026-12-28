@@ -9,34 +9,34 @@ import { z } from "zod";
 
 export type ToolPage = {
   title: string; // 地名（ピンと概要ページの単位）
-  tags: string[];
+  related_places: string[];
   page_title: string | null;
   url: string;
 };
 
 const SEARCH_LIMIT = 20;
 const COUNT_LIMIT = 30;
-const PLACES_PER_TAG = 10;
+const PLACES_PER_RELATED_PLACE = 10;
 
 function normalize(s: string) {
   return s.normalize("NFKC").toLowerCase();
 }
 
-// 地名・タグ・ページの題名に、言葉がすべて入っているページを探す（空白で区切ると AND）
+// 地名・関連地名・ページの題名に、言葉がすべて入っているページを探す（空白で区切ると AND）
 export function searchPages(pages: ToolPage[], query: string) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   const hits = pages.filter((p) => {
-    const haystack = normalize([p.title, p.page_title ?? "", ...p.tags].join("\n"));
+    const haystack = normalize([p.title, p.page_title ?? "", ...p.related_places].join("\n"));
     return words.every((w) => haystack.includes(w));
   });
   return { total: hits.length, pages: hits.slice(0, SEARCH_LIMIT) };
 }
 
-// タグごと、または地名ごとにページを数える。多い順。
-export function countPages(pages: ToolPage[], by: "tag" | "place") {
+// 関連地名ごと、または地名ごとにページを数える。多い順。
+export function countPages(pages: ToolPage[], by: "related_place" | "place") {
   const groups = new Map<string, { count: number; places: Set<string> }>();
   for (const p of pages) {
-    const keys = by === "tag" ? p.tags : [p.title];
+    const keys = by === "related_place" ? p.related_places : [p.title];
     for (const key of new Set(keys)) {
       const g = groups.get(key) ?? { count: 0, places: new Set<string>() };
       g.count += 1;
@@ -49,14 +49,14 @@ export function countPages(pages: ToolPage[], by: "tag" | "place") {
     total_pages: pages.length,
     total_groups: sorted.length,
     groups: sorted.slice(0, COUNT_LIMIT).map(([name, g]) =>
-      by === "tag"
-        ? { name, count: g.count, places: [...g.places].slice(0, PLACES_PER_TAG) }
+      by === "related_place"
+        ? { name, count: g.count, places: [...g.places].slice(0, PLACES_PER_RELATED_PLACE) }
         : { name, count: g.count },
     ),
   };
 }
 
-const PAGE_COLUMNS = "title, tags, page_title, url";
+const PAGE_COLUMNS = "title, related_places, page_title, url";
 
 async function loadPages(supabase: SupabaseClient): Promise<ToolPage[]> {
   const { data, error } = await supabase
@@ -88,7 +88,7 @@ export async function getPlaceInfo(supabase: SupabaseClient, pages: ToolPage[], 
   return {
     place: name,
     found: true,
-    tags: [...new Set(matched.flatMap((p) => p.tags))],
+    related_places: [...new Set(matched.flatMap((p) => p.related_places))],
     pages: matched.map((p) => ({ page_title: p.page_title, url: p.url })),
     summary: summary ?? "要約はまだありません",
   };
@@ -103,7 +103,7 @@ export function createChatTools(supabase: SupabaseClient) {
     betaZodTool({
       name: "search_pages",
       description:
-        "ユーザーが保存したページを、地名・タグ・ページの題名で探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
+        "ユーザーが保存したページを、地名・関連地名・ページの題名で探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
         `結果は最大 ${SEARCH_LIMIT} 件で、total は見つかった全件数。` +
         "場所の名前や地域、テーマ（紅葉・温泉・夜景など）が出てきたら、まずこれで保存したページがあるかを調べる。" +
         "使う場面の例: 「京都で保存した場所は？」「紅葉が見られる所はある？」「北海道に行くならどこ？」「前に保存した温泉ってどこだっけ」。",
@@ -116,12 +116,12 @@ export function createChatTools(supabase: SupabaseClient) {
     betaZodTool({
       name: "count_pages",
       description:
-        "ユーザーが保存したページを、タグごと（by: tag）または地名ごと（by: place）にまとめて数える。多い順に最大 " +
-        `${COUNT_LIMIT} 件。タグには、ページに出てくる地名（都市や地域の名前も含む）が入っている。地域ごとの傾向を見たいときは by: tag を使う。` +
+        "ユーザーが保存したページを、関連地名ごと（by: related_place）または地名ごと（by: place）にまとめて数える。多い順に最大 " +
+        `${COUNT_LIMIT} 件。関連地名には、ページに出てくる地名（都市や地域の名前も含む）が入っている。地域ごとの傾向を見たいときは by: related_place を使う。` +
         "保存したデータ全体の様子を知りたいときに使う。" +
         "使う場面の例: 「どこを一番多く保存してる？」「保存した場所をざっと教えて」「次の旅行の行き先を、保存したものから選んで」。",
       inputSchema: z.object({
-        by: z.enum(["tag", "place"]).describe("tag: タグごと、place: 地名（地図のピン）ごと"),
+        by: z.enum(["related_place", "place"]).describe("related_place: 関連地名ごと、place: 地名（地図のピン）ごと"),
       }),
       run: async ({ by }) => JSON.stringify(countPages(await pages(), by)),
       eager_input_streaming: true,
@@ -129,7 +129,7 @@ export function createChatTools(supabase: SupabaseClient) {
     betaZodTool({
       name: "get_place",
       description:
-        "ある地名（地図のピン 1 つ）について、保存したページの一覧・タグ・保存済みの要約を返す。" +
+        "ある地名（地図のピン 1 つ）について、保存したページの一覧・関連地名・保存済みの要約を返す。" +
         "地名は保存したときの表記と完全に一致させる。分からなければ先に search_pages で探す。" +
         "1 つの場所の中身（見どころ・何が書いてあったか）を話す前に使う。地図で選んでいる地点について聞かれたときも、それぞれこれで調べる。" +
         "使う場面の例: 「清水寺ってどんな所？」「この場所の見どころは？」「この 2 か所、どっちがよさそう？」。",

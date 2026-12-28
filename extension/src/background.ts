@@ -26,15 +26,15 @@ chrome.action.onClicked.addListener(async (tab) => {
       headers: { authorization: `Bearer ${auth.token}`, "content-type": "application/json" },
       body: JSON.stringify({ url }),
     });
-    const data = (await res.json().catch(() => ({}))) as { title?: string; tags?: string[]; error?: string };
+    const data = (await res.json().catch(() => ({}))) as { title?: string; related_places?: string[]; error?: string };
     if (res.status === 401) {
       await showResult(tabId, false, "ログインし直してください");
       await chrome.runtime.openOptionsPage();
     } else if (!res.ok) {
       await showResult(tabId, false, data.error ?? `保存できませんでした（HTTP ${res.status}）`);
     } else {
-      const tags = data.tags?.length ? `（${data.tags.join("、")}）` : "";
-      await showResult(tabId, true, `保存しました: ${data.title}${tags}`);
+      const relatedPlaces = data.related_places?.length ? `（${data.related_places.join("、")}）` : "";
+      await showResult(tabId, true, `保存しました: ${data.title}${relatedPlaces}`);
     }
   } catch (e) {
     await showResult(tabId, false, `アプリに接続できませんでした: ${e instanceof Error ? e.message : String(e)}`);

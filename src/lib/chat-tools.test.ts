@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { countPages, createChatTools, getPlaceInfo, searchPages, type ToolPage } from "./chat-tools";
 
 const pages: ToolPage[] = [
-  { title: "清水寺", tags: ["清水寺", "京都", "紅葉"], page_title: "清水寺の紅葉 2026", url: "https://a.example/1" },
-  { title: "清水寺", tags: ["清水寺", "京都"], page_title: "清水の舞台", url: "https://a.example/2" },
-  { title: "金閣寺", tags: ["金閣寺", "京都"], page_title: "金閣寺ガイド", url: "https://a.example/3" },
-  { title: "函館", tags: ["函館", "北海道", "夜景"], page_title: null, url: "https://a.example/4" },
+  { title: "清水寺", related_places: ["清水寺", "京都", "紅葉"], page_title: "清水寺の紅葉 2026", url: "https://a.example/1" },
+  { title: "清水寺", related_places: ["清水寺", "京都"], page_title: "清水の舞台", url: "https://a.example/2" },
+  { title: "金閣寺", related_places: ["金閣寺", "京都"], page_title: "金閣寺ガイド", url: "https://a.example/3" },
+  { title: "函館", related_places: ["函館", "北海道", "夜景"], page_title: null, url: "https://a.example/4" },
 ];
 
 describe("searchPages", () => {
-  it("地名・タグ・ページの題名から探す", () => {
+  it("地名・関連地名・ページの題名から探す", () => {
     expect(searchPages(pages, "紅葉").pages.map((p) => p.url)).toEqual(["https://a.example/1"]);
     expect(searchPages(pages, "北海道").pages.map((p) => p.title)).toEqual(["函館"]);
     expect(searchPages(pages, "舞台").pages.map((p) => p.url)).toEqual(["https://a.example/2"]);
@@ -36,8 +36,8 @@ describe("searchPages", () => {
 });
 
 describe("countPages", () => {
-  it("タグごとに数え、多い順に並べ、その地名も添える", () => {
-    const result = countPages(pages, "tag");
+  it("関連地名ごとに数え、多い順に並べ、その地名も添える", () => {
+    const result = countPages(pages, "related_place");
 
     expect(result.total_pages).toBe(4);
     expect(result.groups[0]).toEqual({ name: "京都", count: 3, places: ["清水寺", "金閣寺"] });
@@ -58,8 +58,8 @@ describe("countPages", () => {
     expect(groups).toHaveLength(3);
   });
 
-  it("同じページに同じタグが 2 つあっても 1 と数える", () => {
-    const result = countPages([{ ...pages[3], tags: ["函館", "函館"] }], "tag");
+  it("同じページに同じ関連地名が 2 つあっても 1 と数える", () => {
+    const result = countPages([{ ...pages[3], related_places: ["函館", "函館"] }], "related_place");
 
     expect(result.groups).toEqual([{ name: "函館", count: 1, places: ["函館"] }]);
   });
@@ -87,13 +87,13 @@ function fakeSupabase(opts: { pages?: ToolPage[]; summary?: string | null } = {}
 }
 
 describe("getPlaceInfo", () => {
-  it("地名のページ・タグと、保存済みの要約を返す", async () => {
+  it("地名のページ・関連地名と、保存済みの要約を返す", async () => {
     const { client } = fakeSupabase({ summary: "清水の舞台で知られる寺。" });
 
     expect(await getPlaceInfo(client, pages, " 清水寺 ")).toEqual({
       place: "清水寺",
       found: true,
-      tags: ["清水寺", "京都", "紅葉"],
+      related_places: ["清水寺", "京都", "紅葉"],
       pages: [
         { page_title: "清水寺の紅葉 2026", url: "https://a.example/1" },
         { page_title: "清水の舞台", url: "https://a.example/2" },
@@ -134,7 +134,7 @@ describe("createChatTools", () => {
 
     expect(tools.map((t) => t.name).sort()).toEqual(["count_pages", "get_place", "search_pages"]);
     await tool(tools, "search_pages").run({ query: "京都" });
-    await tool(tools, "count_pages").run({ by: "tag" });
+    await tool(tools, "count_pages").run({ by: "related_place" });
     await tool(tools, "get_place").run({ place: "清水寺" });
 
     for (const fn of Object.values(writes)) expect(fn).not.toHaveBeenCalled();

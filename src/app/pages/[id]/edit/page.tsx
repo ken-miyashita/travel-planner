@@ -30,7 +30,7 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
       <SavedPageForm
         action={updateSavedPage.bind(null, page.id)}
         submitLabel="更新"
-        defaults={{ title: page.title, url: page.url, tags: page.tags }}
+        defaults={{ title: page.title, url: page.url, related_places: page.related_places }}
       />
       <form action={deleteSavedPage.bind(null, page.id)}>
         <button type="submit" className="button-secondary text-red-700 dark:text-red-400">
