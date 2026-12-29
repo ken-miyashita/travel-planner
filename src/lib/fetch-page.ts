@@ -141,7 +141,9 @@ function extract(html: string, baseUrl: string): PageContent {
     const height = Number(img.getAttribute("height") ?? "0");
     if ((width && width < 200) || (height && height < 150)) continue; // 小さな画像（アイコンなど）は飛ばす
     const hint = ["alt", "class", "id", "title"].map((a) => img.getAttribute(a) ?? "").join(" ");
-    addImage(img.getAttribute("src") ?? img.getAttribute("data-src"), hint);
+    // 遅延読み込みのページは、src に空の画像（img-blank.gif など）を入れ、本物の URL を data-src などに入れる。先にそちらを見る
+    const lazy = ["data-src", "data-lazy-src", "data-original"].map((a) => img.getAttribute(a)).find((v) => v?.trim());
+    addImage(lazy ?? img.getAttribute("src"), hint);
   }
 
   const text = body.structuredText

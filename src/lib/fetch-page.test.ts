@@ -216,6 +216,26 @@ describe("fetchPage: 取り出し", () => {
     ]);
   });
 
+  it("遅延読み込みのページは、src の空の画像ではなく data-src の本物の写真を取る", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<html><body><main>
+        <h1>別府</h1>
+        <p>温泉の街、別府の見どころを紹介します。たくさんの温泉があります。</p>
+        <img src="https://example.com/img-blank.gif" data-src="https://example.com/photo-1.jpg" alt="竹瓦温泉">
+        <img src="https://example.com/img-blank.gif" data-src="/photo-2.jpg" alt="かまど地獄">
+        <img src="https://example.com/photo-3.jpg" alt="志高湖">
+      </main></body></html>`),
+    );
+
+    const page = await fetchPage("https://example.com/beppu");
+
+    expect(page.imageUrls).toEqual([
+      "https://example.com/photo-1.jpg",
+      "https://example.com/photo-2.jpg",
+      "https://example.com/photo-3.jpg",
+    ]);
+  });
+
   it("関連記事のカードが <article> でも、本文は <main> から取る", async () => {
     fetchMock.mockResolvedValue(
       html(`<html><body><main>
