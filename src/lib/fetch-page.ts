@@ -139,7 +139,12 @@ function extract(html: string, baseUrl: string): PageContent {
     if (images.length >= MAX_IMAGES) break;
     const width = Number(img.getAttribute("width") ?? "0");
     const height = Number(img.getAttribute("height") ?? "0");
-    if ((width && width < 200) || (height && height < 150)) continue; // 小さな画像（アイコンなど）は飛ばす
+    // 小さな画像（アイコンなど）は飛ばす。ただし、100px 以上で、写真の説明（alt）がある画像は、
+    // 一覧のサムネイルとして写真を出しているページ（width="100" など。CSS で大きく見せる）なので残す
+    const isSmall = (width && width < 200) || (height && height < 150);
+    const hasCaption = (img.getAttribute("alt") ?? "").trim().length >= 2;
+    const isThumbnail = hasCaption && (!width || width >= 100) && (!height || height >= 100);
+    if (isSmall && !isThumbnail) continue;
     const hint = ["alt", "class", "id", "title"].map((a) => img.getAttribute(a) ?? "").join(" ");
     // 遅延読み込みのページは、src に空の画像（img-blank.gif など）を入れ、本物の URL を data-src などに入れる。先にそちらを見る
     const lazy = ["data-src", "data-lazy-src", "data-original"].map((a) => img.getAttribute(a)).find((v) => v?.trim());
