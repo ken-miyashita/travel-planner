@@ -47,6 +47,12 @@ describe("savePage", () => {
     });
   });
 
+  it("コメントがあれば、コメントも保存する", async () => {
+    const db = fakeSupabase();
+    await savePage(db.client, "user-1", { url: "https://example.com/", title: "清水寺", related_places: ["京都"], comment: "秋に行く" });
+    expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ comment: "秋に行く" }));
+  });
+
   it("地名と関連地名が空なら、AI が見つけた地名と関連地名を使う", async () => {
     const db = fakeSupabase();
     const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "", related_places: [] });

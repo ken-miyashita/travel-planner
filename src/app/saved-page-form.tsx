@@ -8,7 +8,7 @@ import { TagField } from "./tag-field";
 type Props = {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
-  defaults?: { title: string; url: string; related_places: string[]; tags: string[] };
+  defaults?: { title: string; url: string; related_places: string[]; comment: string; tags: string[] };
   titleOptional?: boolean; // 保存のときは地名と関連地名を空にでき、AI がページから決める
   tagOptions?: string[]; // 今あるタグの一覧。指定するとタグ欄を出す（編集のとき。保存のときは AI があとで付ける）
   cancelHref?: string; // 指定すると「キャンセル」ボタンを出す
@@ -31,6 +31,10 @@ export function SavedPageForm({ action, submitLabel, defaults, titleOptional, ta
       <label className="flex flex-col gap-1">
         <span className="text-sm">関連地名（カンマか「、」で区切る）{titleOptional && "（空なら AI がページから決めます）"}</span>
         <input name="related_places" defaultValue={defaults?.related_places.join(", ")} className="input" placeholder="嵐山, 清水寺" />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-sm">コメント（自由なメモ。AI が探すときにも使います）</span>
+        <textarea name="comment" defaultValue={defaults?.comment} rows={3} className="input" placeholder="例: 秋に家族で行きたい。駐車場あり" />
       </label>
       {tagOptions && <TagField options={tagOptions} selected={defaults?.tags ?? []} />}
       {state.error && <p className="text-sm text-red-700 dark:text-red-400">{state.error}</p>}

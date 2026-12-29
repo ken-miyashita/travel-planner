@@ -32,7 +32,7 @@ async function loadKnownPlaces(supabase: SupabaseClient): Promise<string[] | und
 export async function savePage(
   supabase: SupabaseClient,
   userId: string,
-  input: { url: string; title: string; related_places: string[] },
+  input: { url: string; title: string; related_places: string[]; comment?: string },
 ): Promise<SaveResult> {
   let content: PageContent | null = null;
   let fetchError: string | null = null;
@@ -72,6 +72,7 @@ export async function savePage(
     url: input.url,
     title,
     related_places,
+    ...(input.comment ? { comment: input.comment } : {}),
     lat: location?.lat ?? null,
     lng: location?.lng ?? null,
     ...contentColumns(content),

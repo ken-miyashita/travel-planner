@@ -87,6 +87,24 @@ function fakeSupabase(opts: { pages?: ToolPage[]; summary?: string | null } = {}
   return { client: { from } as unknown as SupabaseClient, from, writes, tables };
 }
 
+describe("コメント", () => {
+  const withComment: ToolPage[] = [{ ...pages[3], comment: "家族で冬に行きたい" }, pages[0]];
+
+  it("コメントに書いた言葉でも探せる", () => {
+    expect(searchPages(withComment, "家族").pages.map((p) => p.title)).toEqual(["函館"]);
+    expect(searchPages(withComment, "家族 夜景").total).toBe(1);
+    expect(searchPages(withComment, "家族 紅葉").total).toBe(0);
+  });
+
+  it("get_place はコメントがあるページにだけコメントを付ける", async () => {
+    const client = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) } as unknown as SupabaseClient;
+    const result = (await getPlaceInfo(client, withComment, "函館")) as { pages: { comment?: string }[] };
+    expect(result.pages[0].comment).toBe("家族で冬に行きたい");
+    const other = (await getPlaceInfo(client, withComment, "清水寺")) as { pages: { comment?: string }[] };
+    expect("comment" in other.pages[0]).toBe(false);
+  });
+});
+
 describe("getPlaceInfo", () => {
   it("地名のページ・関連地名と、保存済みの要約を返す", async () => {
     const { client } = fakeSupabase({ summary: "清水の舞台で知られる寺。" });
