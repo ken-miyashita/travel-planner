@@ -127,6 +127,14 @@ function extract(html: string, baseUrl: string): PageContent {
   root.querySelectorAll(NOISE_TAGS).forEach((el) => el.remove());
   const body = pickMainContent(root);
   removeNoiseBlocks(body);
+  // 写真を CSS の background-image で出しているページ（スライドショーなど）。リンクの中のもの（関連記事のカードなど）は除く
+  for (const el of body.querySelectorAll('[style*="url("]')) {
+    if (images.length >= MAX_IMAGES) break;
+    if (el.tagName === "IMG" || el.closest("a")) continue;
+    const m = /background(?:-image)?\s*:[^;]*?url\(\s*(?:"([^"]+)"|'([^']+)'|([^)\s"']+))\s*\)/i.exec(el.getAttribute("style") ?? "");
+    const hint = ["class", "id", "title"].map((a) => el.getAttribute(a) ?? "").join(" ");
+    addImage(m && (m[1] ?? m[2] ?? m[3]), hint);
+  }
   for (const img of body.querySelectorAll("img")) {
     if (images.length >= MAX_IMAGES) break;
     const width = Number(img.getAttribute("width") ?? "0");

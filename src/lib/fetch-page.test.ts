@@ -192,6 +192,30 @@ describe("fetchPage: 取り出し", () => {
     expect((await fetchPage("https://example.com/2")).pageTitle).toBeNull();
   });
 
+  it("CSS の background-image で出している写真（スライドショー）も取る。リンクの中のカードは除く", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<html><body><main>
+        <h1>中山高原</h1>
+        <p>春は菜の花、秋はそばの花が咲き乱れる絶景の高原です。四季を通して訪れたい場所です。</p>
+        <div class="slide_selector">
+          <div class="slide_img" style="background-image: url(https://example.com/uploads/naka-1.jpg);"></div>
+          <div class="slide_img" style="background-image: url('/uploads/naka-2.jpg');"></div>
+          <div class="slide_img" style='background: url("/uploads/naka-3.jpg") center'></div>
+        </div>
+        <p>別の段落です。ここにも本文があります。</p>
+        <a href="/other"><div class="image" style="background-image: url(/uploads/other.jpg);"></div></a>
+      </main></body></html>`),
+    );
+
+    const page = await fetchPage("https://example.com/naka");
+
+    expect(page.imageUrls).toEqual([
+      "https://example.com/uploads/naka-1.jpg",
+      "https://example.com/uploads/naka-2.jpg",
+      "https://example.com/uploads/naka-3.jpg",
+    ]);
+  });
+
   it("関連記事のカードが <article> でも、本文は <main> から取る", async () => {
     fetchMock.mockResolvedValue(
       html(`<html><body><main>
