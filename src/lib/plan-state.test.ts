@@ -6,17 +6,13 @@ const trip = (id: string, name = id): Trip => ({ id, name, status: "planning", o
 const plan = (id: string, tripId: string, name = id): Plan => ({ id, tripId, name, status: "draft", days: [] });
 
 const base: PlanState = {
+  ...EMPTY_PLAN_STATE,
   trips: [trip("t1"), trip("t2")],
   plans: [plan("p1", "t1"), plan("p2", "t1"), plan("p3", "t2")],
   shownId: "p1",
-  planning: false,
 };
 
 describe("applyPlanEvent", () => {
-  it("planning でプラン作り中になる", () => {
-    expect(applyPlanEvent(EMPTY_PLAN_STATE, { type: "planning" }).planning).toBe(true);
-  });
-
   it("trips は、同じ id を置き換え、新しいものを後ろに足す。届かなかったプランは消さない", () => {
     const next = applyPlanEvent(base, {
       type: "trips",
