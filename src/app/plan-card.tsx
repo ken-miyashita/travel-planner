@@ -55,7 +55,7 @@ export function PlanCard() {
     <section
       ref={rootRef}
       aria-label="プランカード"
-      className="fixed top-16 left-4 z-10 flex max-h-[50vh] w-72 min-h-0 flex-col rounded-xl border-2 border-zinc-900 bg-white p-3 text-sm text-zinc-900 shadow-lg dark:border-zinc-100 dark:bg-zinc-950 dark:text-zinc-100"
+      className="fixed top-16 left-4 z-10 flex max-h-[50vh] w-72 min-h-0 flex-col rounded-xl border border-zinc-400 bg-white p-3 text-sm text-zinc-900 shadow-lg dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100"
     >
       <div className="flex flex-none items-start justify-between gap-2">
         <h3 className="min-w-0 leading-snug">

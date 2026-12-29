@@ -394,7 +394,7 @@ export function AiPanel() {
           aria-label="AI との会話"
           aria-hidden={!open}
           inert={!open}
-          className={`fixed top-20 right-4 bottom-[175px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white text-zinc-900 shadow-2xl transition-opacity duration-300 ease-in-out dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 ${
+          className={`fixed top-20 right-4 bottom-[175px] z-30 flex w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-xl border border-zinc-400 bg-white text-zinc-900 shadow-2xl transition-opacity duration-300 ease-in-out dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100 ${
             open ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
