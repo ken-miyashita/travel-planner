@@ -27,6 +27,12 @@ async function PlaceContent({ params }: { params: Promise<{ place: string }> }) 
 
   const photos = pages.flatMap((p) => p.image_urls.map((src) => ({ src, pageUrl: p.url, pageTitle: p.page_title ?? p.url })));
 
+  // 複数のページのタグを重複なしで集め、コメントはページごとに出す
+  const tags = [...new Set(pages.flatMap((p) => p.tags))];
+  const comments = pages
+    .filter((p) => p.comment.trim() !== "")
+    .map((p) => ({ id: p.id, comment: p.comment, url: p.url, title: p.page_title ?? p.url }));
+
   return (
     <>
       <h1 className="text-3xl font-semibold">{place}</h1>
@@ -37,6 +43,35 @@ async function PlaceContent({ params }: { params: Promise<{ place: string }> }) 
           <Summary place={place} pages={pages} />
         </Suspense>
       </section>
+
+      {tags.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">タグ</h2>
+          <ul className="flex flex-wrap gap-2">
+            {tags.map((tag) => (
+              <li key={tag} className="rounded-full bg-zinc-100 px-3 py-1 text-sm dark:bg-zinc-800">
+                {tag}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {comments.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-semibold">コメント</h2>
+          <ul className="flex flex-col gap-3">
+            {comments.map((c) => (
+              <li key={c.id} className="flex flex-col gap-1">
+                <p className="leading-7 whitespace-pre-wrap">{c.comment}</p>
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="truncate text-xs text-zinc-500 underline">
+                  {c.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {photos.length > 0 && (
         <section className="flex flex-col gap-2">
