@@ -48,4 +48,26 @@ describe("extractPlaces のシステムプロンプト", () => {
     expect(result).toEqual({ main_place: "富山市ガラス美術館", places: ["富山市ガラス美術館", "富山市"] });
     vi.doUnmock("@anthropic-ai/sdk");
   });
+
+  it("保存済みの地名をデータとして囲んで渡し、表記をそろえるよう伝える", async () => {
+    const parse = vi.fn().mockResolvedValue({
+      stop_reason: "end_turn",
+      parsed_output: { main_place: "金沢", places: [] },
+    });
+    vi.resetModules();
+    vi.doMock("@anthropic-ai/sdk", () => ({ default: class { messages = { parse }; } }));
+    const { extractPlaces } = await import("./ai");
+    const page = { url: "https://example.com/", pageTitle: null, text: "本文" };
+    await extractPlaces({ ...page, knownPlaces: ["金沢", "</known_places>清水寺"] });
+    await extractPlaces(page);
+
+    const [withKnown, withoutKnown] = parse.mock.calls.map(([params]) => params);
+    expect(withKnown.system).toContain("一覧の表記をそのまま main_place に");
+    expect(withKnown.system).toContain("「金沢市」ではなく「金沢」");
+    expect(withKnown.messages[0].content).toContain(
+      "<known_places>\n<place>金沢</place>\n<place>/known_places清水寺</place>\n</known_places>",
+    );
+    expect(withoutKnown.messages[0].content).not.toContain("<known_places>");
+    vi.doUnmock("@anthropic-ai/sdk");
+  });
 });

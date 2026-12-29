@@ -56,6 +56,46 @@ describe("savePage", () => {
     expect(geocode).toHaveBeenCalledWith("金閣寺");
   });
 
+  it("地名が空なら、保存済みの地名を重複なしで AI に渡す", async () => {
+    const db = fakeSupabase();
+    const order = vi.fn().mockResolvedValue({ data: [{ title: "金沢市" }, { title: "清水寺" }, { title: "金沢市" }], error: null });
+    db.from.mockReturnValue({ insert: db.insert, select: vi.fn().mockReturnValue({ order }) });
+    const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "", related_places: [] });
+
+    expect(result.ok).toBe(true);
+    expect(extractPlaces).toHaveBeenCalledWith({ url: "https://example.com/", ...content, knownPlaces: ["金沢市", "清水寺"] });
+  });
+
+  it("AI が「市」を付けて答えても、保存済みの表記にそろえて保存する", async () => {
+    vi.mocked(extractPlaces).mockResolvedValue({ main_place: "金沢市", places: ["金沢市", "兼六園"] });
+    const db = fakeSupabase();
+    const order = vi.fn().mockResolvedValue({ data: [{ title: "金沢" }], error: null });
+    db.from.mockReturnValue({ insert: db.insert, select: vi.fn().mockReturnValue({ order }) });
+    const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "", related_places: [] });
+
+    expect(result).toEqual({ ok: true, title: "金沢", related_places: ["金沢市", "兼六園"] });
+    expect(geocode).toHaveBeenCalledWith("金沢");
+  });
+
+  it("保存済みの地名を読めなくても、AI の地名で保存する", async () => {
+    const db = fakeSupabase();
+    const order = vi.fn().mockResolvedValue({ data: null, error: { message: "timeout" } });
+    db.from.mockReturnValue({ insert: db.insert, select: vi.fn().mockReturnValue({ order }) });
+    const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "", related_places: [] });
+
+    expect(result).toEqual({ ok: true, title: "金閣寺", related_places: ["金閣寺", "京都"] });
+  });
+
+  it("地名が入っていれば、保存済みの地名は読まない", async () => {
+    const db = fakeSupabase();
+    const select = vi.fn();
+    db.from.mockReturnValue({ insert: db.insert, select });
+    await savePage(db.client, "user-1", { url: "https://example.com/", title: "京都", related_places: [] });
+
+    expect(extractPlaces).toHaveBeenCalledOnce();
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("関連地名だけ入っていれば、地名だけを AI の結果で埋め、関連地名はそのまま", async () => {
     const db = fakeSupabase();
     const result = await savePage(db.client, "user-1", { url: "https://example.com/", title: "", related_places: ["紅葉"] });
