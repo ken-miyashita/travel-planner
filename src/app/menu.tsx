@@ -49,7 +49,7 @@ export function Menu() {
         aria-label="メニュー"
         aria-hidden={!open}
         inert={!open}
-        className={`flex min-w-44 flex-col overflow-hidden rounded-xl bg-white/95 text-sm text-zinc-800 shadow-lg transition-opacity duration-300 ease-in-out dark:bg-zinc-900/95 dark:text-zinc-200 ${
+        className={`flex min-w-44 flex-col overflow-hidden rounded-xl border border-zinc-400 bg-white/95 text-sm text-zinc-800 shadow-lg transition-opacity duration-300 ease-in-out dark:border-zinc-500 dark:bg-zinc-900/95 dark:text-zinc-200 ${
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
