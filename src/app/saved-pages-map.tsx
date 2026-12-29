@@ -25,7 +25,7 @@ export type MapPage = {
   id: string; // 地名をそのまま使う
   title: string;
   count: number;
-  related_places: string[];
+  tags: string[];
   lat: number;
   lng: number;
 };
@@ -785,7 +785,15 @@ function PopupCard({
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         <p>保存したページ: {page.count} 件</p>
-        {page.related_places.length > 0 && <p className="text-zinc-600">{page.related_places.join("、")}</p>}
+        {page.tags.length > 0 && (
+          <p className="flex flex-wrap gap-1">
+            {page.tags.map((tag) => (
+              <span key={tag} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700">
+                {tag}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
       <Link href={placePath(page.title)} className="shrink-0 text-blue-700 underline">
         まとめと写真を見る
