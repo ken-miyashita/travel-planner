@@ -13,6 +13,7 @@ export type ToolPage = {
   related_places: string[];
   page_title: string | null;
   url: string;
+  comment?: string | null; // 人が書いたコメント
 };
 
 const SEARCH_LIMIT = 20;
@@ -23,11 +24,11 @@ function normalize(s: string) {
   return s.normalize("NFKC").toLowerCase();
 }
 
-// 地名・関連地名・ページの題名に、言葉がすべて入っているページを探す（空白で区切ると AND）
+// 地名・関連地名・ページの題名・コメントに、言葉がすべて入っているページを探す（空白で区切ると AND）
 export function searchPages(pages: ToolPage[], query: string) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   const hits = pages.filter((p) => {
-    const haystack = normalize([p.title, p.page_title ?? "", ...p.related_places].join("\n"));
+    const haystack = normalize([p.title, p.page_title ?? "", p.comment ?? "", ...p.related_places].join("\n"));
     return words.every((w) => haystack.includes(w));
   });
   return { total: hits.length, pages: hits.slice(0, SEARCH_LIMIT) };
@@ -57,7 +58,7 @@ export function countPages(pages: ToolPage[], by: "related_place" | "place") {
   };
 }
 
-const PAGE_COLUMNS = "title, related_places, page_title, url";
+const PAGE_COLUMNS = "title, related_places, page_title, url, comment";
 
 async function loadPages(supabase: SupabaseClient): Promise<ToolPage[]> {
   const { data, error } = await supabase
@@ -90,7 +91,7 @@ export async function getPlaceInfo(supabase: SupabaseClient, pages: ToolPage[], 
     place: name,
     found: true,
     related_places: [...new Set(matched.flatMap((p) => p.related_places))],
-    pages: matched.map((p) => ({ page_title: p.page_title, url: p.url })),
+    pages: matched.map((p) => ({ page_title: p.page_title, url: p.url, ...(p.comment ? { comment: p.comment } : {}) })),
     summary: summary ?? "要約はまだありません",
   };
 }
@@ -104,7 +105,7 @@ export function createChatTools(supabase: SupabaseClient) {
     betaZodTool({
       name: "search_pages",
       description:
-        "ユーザーが保存したページを、地名・関連地名・ページの題名で探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
+        "ユーザーが保存したページを、地名・関連地名・ページの題名・ユーザーが書いたコメントで探す。空白で区切った言葉は、すべてを含むページだけを返す。" +
         `結果は最大 ${SEARCH_LIMIT} 件で、total は見つかった全件数。` +
         "場所の名前や地域が出てきたら、まずこれで保存したページがあるかを調べる。季節や楽しみ方（春・温泉・夜景など）で探すときは find_places_by_tags を先に使い、見つからなければこれで探す。" +
         "使う場面の例: 「京都で保存した場所は？」「北海道に行くならどこ？」「清水寺のページ、保存してあったっけ」。",

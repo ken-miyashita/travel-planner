@@ -5,6 +5,7 @@ export type SavedPage = {
   url: string;
   title: string;
   related_places: string[]; // ページに出てくる地名
+  comment: string; // 人が書いた自由なコメント。なければ空
   tags: string[]; // 季節・楽しみ方
   tagged_at: string | null; // タグを付けた日時。null ならまだ付けていない
   lat: number | null;
@@ -15,7 +16,7 @@ export type SavedPage = {
   updated_at: string;
 };
 
-const COLUMNS = "id, url, title, related_places, tags, tagged_at, lat, lng, page_title, image_urls, created_at, updated_at";
+const COLUMNS = "id, url, title, related_places, comment, tags, tagged_at, lat, lng, page_title, image_urls, created_at, updated_at";
 
 export async function listSavedPages(): Promise<SavedPage[]> {
   const { supabase } = await requireUser();

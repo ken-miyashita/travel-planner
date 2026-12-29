@@ -18,8 +18,9 @@ function readFields(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const url = parseHttpUrl(String(formData.get("url") ?? ""));
   const related_places = parseTags(String(formData.get("related_places") ?? ""));
+  const comment = String(formData.get("comment") ?? "").trim();
   if (!url) return { error: "URL は http:// か https:// で始まる形で入れてください" } as const;
-  return { title, url, related_places } as const;
+  return { title, url, related_places, comment } as const;
 }
 
 // 保存: 中身は src/lib/save-page.ts（Chrome 拡張からの保存と共通）
