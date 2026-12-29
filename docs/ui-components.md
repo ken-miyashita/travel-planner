@@ -54,6 +54,7 @@
 | 呼び名 | コードの名前 | 何か |
 |---|---|---|
 | タグ付けボタン | `TagPagesButton`（`src/app/list/tag-pages-button.tsx`） | 一覧画面の上に出す「タグを付ける（残り ◯ 件）」のボタン。まだタグを付けていないページがあるときだけ出す |
+| 削除ボタン | `DeletePageButton`（`src/app/delete-page-button.tsx`） | 編集画面の下の「削除」ボタン。削除している間は「削除中…」に変わって押せなくなる |
 | タグ欄 | `TagField`（`src/app/tag-field.tsx`） | 編集画面の、タグを選ぶ欄。季節も楽しみ方も区別せずに並べ、新しいタグも入力できる |
 
 ## 旅行一覧画面（`src/app/trips/page.tsx`）
