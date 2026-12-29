@@ -25,7 +25,7 @@ export type MapPage = {
   id: string; // 地名をそのまま使う
   title: string;
   count: number;
-  related_places: string[];
+  tags: string[];
   lat: number;
   lng: number;
 };
@@ -648,27 +648,39 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
   }, []);
 
   const rows = useMemo(() => withExiting(ordered, Object.values(exiting)), [ordered, exiting]);
+  // カードごとの、中身に必要な高さ（PopupCard が測って知らせる）
+  const [natural, setNatural] = useState<Record<string, number>>({});
+  const onMeasure = useCallback((id: string, h: number) => {
+    setNatural((prev) => (prev[id] === h ? prev : { ...prev, [id]: h }));
+  }, []);
 
   // プランカードが出ていれば、その下から並べる
   const { planCardHeight } = usePlans();
   const columnTop = COLUMN_TOP + (planCardHeight > 0 ? planCardHeight + POPUP_GAP : 0);
   const available = Math.max(0, layoutHeight - columnTop - COLUMN_BOTTOM);
   const layout = layoutPopups(rows.length, available);
-  const offset = clampScroll(scroll, layout.maxScroll);
-  const step = layout.height + POPUP_GAP;
+  const heights = rows.map((row) => Math.min(natural[row.item.id] ?? layout.height, layout.height));
+  const contentHeight = heights.reduce((sum, h) => sum + h, 0) + Math.max(0, rows.length - 1) * POPUP_GAP;
+  const maxScroll = Math.max(0, contentHeight - available);
+  const offset = clampScroll(scroll, maxScroll);
+  const step = (heights.length > 0 ? Math.max(...heights) : layout.height) + POPUP_GAP;
   const edgeX = COLUMN_LEFT + COLUMN_WIDTH;
 
+  // 各カードの高さは、中身に必要な高さ（測った値）。列に収まらないときだけ、縮めた高さを上限にする
   const targets: Record<string, Anim> = {};
-  rows.forEach((row, i) => {
+  let nextTop = 0;
+  rows.forEach((row) => {
+    const height = Math.min(natural[row.item.id] ?? layout.height, layout.height);
     targets[row.item.id] = {
-      top: i * step - offset,
-      height: layout.height,
+      top: nextTop - offset,
+      height,
       opacity: !row.exiting && shown.includes(row.item.id) ? 1 : 0,
     };
+    nextTop += height + POPUP_GAP;
   });
   const anim = useAnimated(targets);
 
-  const scrollBy = (delta: number) => setScroll(clampScroll(offset + delta, layout.maxScroll));
+  const scrollBy = (delta: number) => setScroll(clampScroll(offset + delta, maxScroll));
 
   return (
     <div ref={rootRef} className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
@@ -688,12 +700,13 @@ function PopupLayer({ selected, onClose }: { selected: MapPage[]; onClose: (id: 
                 height={a.height}
                 opacity={a.opacity}
                 interactive={!row.exiting}
+                onMeasure={(h) => onMeasure(row.item.id, h)}
                 onClose={() => onClose(row.item.id)}
               />
             );
           })}
           <ScrollButton direction="up" visible={offset > 0} onClick={() => scrollBy(-step)} />
-          <ScrollButton direction="down" visible={offset < layout.maxScroll} onClick={() => scrollBy(step)} />
+          <ScrollButton direction="down" visible={offset < maxScroll} onClick={() => scrollBy(step)} />
         </div>
       )}
 
@@ -756,6 +769,7 @@ function PopupCard({
   height,
   opacity,
   interactive,
+  onMeasure,
   onClose,
 }: {
   page: MapPage;
@@ -763,15 +777,29 @@ function PopupCard({
   height: number;
   opacity: number;
   interactive: boolean;
+  onMeasure: (height: number) => void;
   onClose: () => void;
 }) {
+  // 中身に必要な高さを測って知らせる（上下の枠線と余白の 26px を足す）
+  const innerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    const report = () => onMeasure(Math.ceil(el.getBoundingClientRect().height) + 26);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onMeasure]);
+
   return (
     <div
-      className={`absolute left-0 flex w-full flex-col gap-1 overflow-hidden rounded-lg border border-zinc-300 bg-zinc-200 p-3 text-sm text-zinc-900 shadow-lg ${
+      className={`absolute left-0 w-full overflow-hidden rounded-lg border border-zinc-300 bg-zinc-200 p-3 text-sm text-zinc-900 shadow-lg ${
         interactive ? "pointer-events-auto" : "pointer-events-none"
       }`}
       style={{ top, height, opacity }}
     >
+      <div ref={innerRef} className="flex flex-col gap-1">
       <div className="flex items-start justify-between gap-2">
         <strong className="truncate text-base">{page.title}</strong>
         <button
@@ -783,13 +811,14 @@ function PopupCard({
           ×
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div>
         <p>保存したページ: {page.count} 件</p>
-        {page.related_places.length > 0 && <p className="text-zinc-600">{page.related_places.join("、")}</p>}
+        {page.tags.length > 0 && <p className="text-zinc-600">{page.tags.join("、")}</p>}
       </div>
-      <Link href={placePath(page.title)} className="shrink-0 text-blue-700 underline">
+      <Link href={placePath(page.title)} className="text-blue-700 underline">
         まとめと写真を見る
       </Link>
+      </div>
     </div>
   );
 }

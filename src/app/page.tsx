@@ -52,9 +52,9 @@ async function MapSection() {
     const place = places.get(p.title);
     if (place) {
       place.count += 1;
-      place.related_places = [...new Set([...place.related_places, ...p.related_places])];
+      place.tags = [...new Set([...place.tags, ...p.tags])];
     } else {
-      places.set(p.title, { id: p.title, title: p.title, count: 1, related_places: p.related_places, lat: p.lat, lng: p.lng });
+      places.set(p.title, { id: p.title, title: p.title, count: 1, tags: p.tags, lat: p.lat, lng: p.lng });
     }
   }
 
