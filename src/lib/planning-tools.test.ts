@@ -18,6 +18,7 @@ import {
   listAllPlans,
   listTrips,
   updatePlan,
+  updateTrip,
   type StoredTrip,
 } from "./trips";
 
@@ -488,5 +489,55 @@ describe("宿の候補（find_lodging・choose_lodging）", () => {
     });
 
     expect((vi.mocked(updatePlan).mock.calls[0][1].days as Plan["days"])[0].lodging?.hotel).toEqual(hotel);
+  });
+});
+
+describe("開いている旅行を変えるツール", () => {
+  it("stop_planning を含めて、ツールは 16 個だけ", () => {
+    const { tools } = setup();
+    expect(tools).toHaveLength(16);
+    expect(tools.map((t) => t.name)).toContain("stop_planning");
+  });
+
+  it("start_planning: 下書きを開く出来事だけを送る", async () => {
+    vi.mocked(getHome).mockResolvedValue({ name: "横浜駅", lat: 35.46, lng: 139.62 });
+    vi.mocked(listTrips).mockResolvedValue([]);
+    vi.mocked(listAllPlans).mockResolvedValue([]);
+    const { run, events } = setup();
+    await run("start_planning", {});
+    expect(events).toEqual([{ type: "start_draft" }]);
+  });
+
+  it("stop_planning: 閉じるだけで、何も消さない", async () => {
+    const { run, events } = setup();
+    expect((await run("stop_planning", {})).ok).toBe(true);
+    expect(events).toEqual([{ type: "close_trip" }]);
+    expect(deleteTrip).not.toHaveBeenCalled();
+    expect(deletePlan).not.toHaveBeenCalled();
+  });
+
+  it("create_trip: 作った旅行を開く", async () => {
+    vi.mocked(createTrip).mockResolvedValue({ ok: true, value: trip });
+    const { run, events } = setup();
+    await run("create_trip", { name: "北陸旅行" });
+    expect(events).toEqual([
+      { type: "trips", trips: [trip], plans: [] },
+      { type: "open_trip", tripId: TRIP_ID },
+    ]);
+  });
+
+  it("show_trip: プランがまだない旅行も開く", async () => {
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [] });
+    const { run, events } = setup();
+    await run("show_trip", { trip_id: TRIP_ID });
+    expect(events.at(-1)).toEqual({ type: "open_trip", tripId: TRIP_ID });
+  });
+
+  it("update_trip: 直した中身を送るだけで、開いている旅行や出しているプランは変えない", async () => {
+    vi.mocked(updateTrip).mockResolvedValue({ ok: true, value: trip });
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [plan(PLAN_ID, "電車")] });
+    const { run, events } = setup();
+    await run("update_trip", { trip_id: TRIP_ID, status: "visited" });
+    expect(events.map((e) => e.type)).toEqual(["trips"]);
   });
 });

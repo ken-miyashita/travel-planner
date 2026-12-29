@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlanDay } from "./plan";
-import { buildPlanDays, carryHotels, draftDaysSchema, type DraftDays } from "./plan-builder";
+import { buildPlanDays, carryHotels, draftDaysSchema, toDraftDays, type DraftDays } from "./plan-builder";
 import { parsePlanDays } from "./plan-schema";
 
 const coords: Record<string, { lat: number; lng: number }> = {
@@ -95,5 +95,14 @@ describe("carryHotels", () => {
     expect(carryHotels([night("金沢駅", true)], [night("和倉温泉")])[0].lodging?.hotel).toBeUndefined();
     expect(carryHotels([night("金沢駅", true)], [{ spots: [], legs: [], lodging: null }])[0].lodging).toBeNull();
     expect(carryHotels([], [night("金沢駅")])[0].lodging?.hotel).toBeUndefined();
+  });
+});
+
+describe("toDraftDays", () => {
+  it("組み立てたプランを、AI が書いた形に戻せる", async () => {
+    const result = await buildPlanDays(draft, resolve);
+    if (!result.ok) throw new Error(result.error);
+    expect(toDraftDays(result.days)).toEqual(draft);
+    expect(draftDaysSchema.safeParse(toDraftDays(result.days)).success).toBe(true);
   });
 });

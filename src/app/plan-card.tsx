@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   PLAN_STATUS_LABEL,
   TRANSPORT_MODE_LABEL,
@@ -13,19 +13,19 @@ import {
   planTotals,
   type Plan,
   type PlanStatus,
+  type Trip,
   type TripStatus,
 } from "@/lib/plan";
 import { dayColor, isStraightFallback } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
-// プランカード: 地図画面の左の列の一番上に、いま作っている・地図に出しているプランを 1 枚で出す
+// プランカード: 地図画面の左の列の一番上に、開いている旅行と、地図に出しているプランを 1 枚で出す
 // （docs/ui-components.md）。ポップアップ列はこの下から始まる。旅行の名前とプランの名前を両方出す。
-// 「詳しく」でプラン詳細が開く。
+// 「詳しく」でプラン詳細が開く。下書きや、プランがまだない旅行でも出し、右上の X で閉じる。
 export function PlanCard() {
-  const { shownTrip, shownPlan, plans, showPlan, setPlanCardHeight } = usePlans();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const { openTrip, shownTrip, setPlanCardHeight } = usePlans();
   const rootRef = useRef<HTMLElement>(null);
-  const visible = Boolean(shownPlan && shownTrip);
+  const visible = openTrip.kind === "draft" || shownTrip !== null;
 
   // 高さが変わるたびに知らせて、ポップアップ列をプランカードの下に動かす
   useLayoutEffect(() => {
@@ -41,13 +41,7 @@ export function PlanCard() {
     };
   }, [visible, setPlanCardHeight]);
 
-  if (!shownPlan || !shownTrip) return null;
-  const plan = shownPlan;
-  const trip = shownTrip;
-  const open = openId === plan.id; // 別のプランに切り替えたら閉じる
-  const totals = planTotals(plan);
-  const tripPlans = plans.filter((p) => p.tripId === trip.id);
-
+  if (!visible) return null;
   return (
     // 位置と幅は、ポップアップ列（saved-pages-map.tsx の COLUMN_*）にそろえる。
     // 高さは画面の半分までに収め、あふれた分（日ごとの要約とプラン詳細）はカードの中でスクロールする。
@@ -57,28 +51,66 @@ export function PlanCard() {
       aria-label="プランカード"
       className="fixed top-16 left-4 z-10 flex max-h-[50vh] w-72 min-h-0 flex-col rounded-xl border border-zinc-400 bg-white p-3 text-sm text-zinc-900 shadow-lg dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100"
     >
-      <div className="flex flex-none items-start justify-between gap-2">
-        <h3 className="min-w-0 leading-snug">
-          <span className="block text-xs text-zinc-600 dark:text-zinc-400">{trip.name}</span>
-          {/* 同じ旅行のプランを切り替えるドロップダウンメニュー */}
-          <select
-            aria-label="プランを切り替える"
-            value={plan.id}
-            onChange={(e) => showPlan(e.target.value)}
-            className="mt-0.5 w-full max-w-full rounded border border-zinc-300 bg-white px-1 py-0.5 font-bold dark:border-zinc-700 dark:bg-zinc-950"
-          >
-            {tripPlans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}（{PLAN_STATUS_LABEL[p.status]}）
-              </option>
-            ))}
-          </select>
-        </h3>
-        <PlanStatusBadge status={plan.status} />
-      </div>
+      {shownTrip ? <TripBody trip={shownTrip} /> : <DraftBody />}
+    </section>
+  );
+}
+
+// 行き先が決まる前の、新しい旅行
+function DraftBody() {
+  return (
+    <>
+      <CardHeader>
+        <span className="font-bold">新しい旅行</span>
+      </CardHeader>
+      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">行き先はまだ決まっていません</p>
+    </>
+  );
+}
+
+function TripBody({ trip }: { trip: Trip }) {
+  const { shownPlan: plan, plans, showPlan } = usePlans();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const about = [`出発: ${trip.origin.name}`, trip.when].filter(Boolean).join(" ・ ");
+
+  if (!plan) {
+    return (
+      <>
+        <CardHeader>
+          <span className="font-bold break-words">{trip.name}</span>
+        </CardHeader>
+        <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">{about}</p>
+        <div className="mt-2 min-h-0 overflow-y-auto">
+          {trip.places && trip.places.length > 0 && <p>回りたい場所: {trip.places.join("、")}</p>}
+          <p className="text-zinc-600 dark:text-zinc-400">プランはまだありません</p>
+        </div>
+      </>
+    );
+  }
+
+  const open = openId === plan.id; // 別のプランに切り替えたらたたむ
+  const totals = planTotals(plan);
+  const tripPlans = plans.filter((p) => p.tripId === trip.id);
+  return (
+    <>
+      <CardHeader badge={<PlanStatusBadge status={plan.status} />}>
+        <span className="block text-xs text-zinc-600 dark:text-zinc-400">{trip.name}</span>
+        {/* 同じ旅行のプランを切り替えるドロップダウンメニュー */}
+        <select
+          aria-label="プランを切り替える"
+          value={plan.id}
+          onChange={(e) => showPlan(e.target.value)}
+          className="mt-0.5 w-full max-w-full rounded border border-zinc-300 bg-white px-1 py-0.5 font-bold dark:border-zinc-700 dark:bg-zinc-950"
+        >
+          {tripPlans.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}（{PLAN_STATUS_LABEL[p.status]}）
+            </option>
+          ))}
+        </select>
+      </CardHeader>
       <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">
-        {formatLength(plan.days.length)} ・ 出発: {trip.origin.name}
-        {trip.when && ` ・ ${trip.when}`}
+        {formatLength(plan.days.length)} ・ {about}
       </p>
 
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
@@ -106,10 +138,32 @@ export function PlanCard() {
           aria-expanded={open}
           className="rounded-full px-2 py-1 font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"
         >
-          {open ? "閉じる" : "詳しく"}
+          {open ? "たたむ" : "詳しく"}
         </button>
       </div>
-    </section>
+    </>
+  );
+}
+
+// プランカードの見出し。右上に、旅行を閉じる X を置く
+function CardHeader({ children, badge }: { children: ReactNode; badge?: ReactNode }) {
+  const { closeTrip } = usePlans();
+  return (
+    <div className="flex flex-none items-start justify-between gap-2">
+      <h3 className="min-w-0 flex-1 leading-snug">{children}</h3>
+      {badge}
+      <button
+        type="button"
+        onClick={closeTrip}
+        aria-label="旅行を閉じる"
+        title="旅行を閉じる（保存した旅行は消えません）"
+        className="-mt-1 -mr-1 flex h-7 w-7 flex-none items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <path d="M2 2l10 10M12 2L2 12" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

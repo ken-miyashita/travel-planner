@@ -10,6 +10,7 @@ export type LodgingCandidates = Extract<ChatWidget, { kind: "lodging_options" }>
 export function nextLodgingCandidates(current: LodgingCandidates, event: PlanEvent): LodgingCandidates {
   if (event.type === "widget") return event.widget.kind === "lodging_options" ? event.widget : current;
   if (!current) return null;
+  if (event.type === "close_trip") return null;
   if (event.type === "plan_removed") return event.planId === current.planId ? null : current;
   if (event.type === "trips") {
     const plan = event.plans.find((p) => p.id === current.planId);

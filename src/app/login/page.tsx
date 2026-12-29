@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { ForgetOpenTrip } from "./forget-open-trip";
 import { LoginForm } from "./login-form";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -9,6 +10,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense>
         <ResetDone searchParams={searchParams} />
       </Suspense>
+      <ForgetOpenTrip />
       <LoginForm />
       <Link href="/forgot-password" className="text-sm underline">
         パスワードを忘れた場合

@@ -13,14 +13,16 @@ export type ChatWidget =
   | { kind: "lodging_options"; planId: string; day: number; area: string; options: LodgingOption[] };
 
 export type PlanEvent =
-  | { type: "planning" } // プラン作りを始めた
+  | { type: "start_draft" } // 旅行を開いていなければ、下書きを開く
+  | { type: "open_trip"; tripId: string } // 旅行を開く（プランがまだなくてもよい）
+  | { type: "close_trip" } // 開いている旅行を閉じる（保存したものは消えない）
   | { type: "trips"; trips: Trip[]; plans: Plan[] } // 旅行とプランを、新しい中身に入れ替える（なければ足す。届かなかったものは消さない）
   | { type: "trip_removed"; tripId: string }
   | { type: "plan_removed"; planId: string }
-  | { type: "show_plan"; planId: string } // プランカードと地図に出す
+  | { type: "show_plan"; planId: string } // プランカードと地図に出す（そのプランの旅行を開く）
   | { type: "widget"; widget: ChatWidget };
 
-const PLAN_EVENT_TYPES = new Set<string>(["planning", "trips", "trip_removed", "plan_removed", "show_plan", "widget"]);
+const PLAN_EVENT_TYPES = new Set<string>(["start_draft", "open_trip", "close_trip", "trips", "trip_removed", "plan_removed", "show_plan", "widget"]);
 
 export function isPlanEvent(event: { type: string }): event is PlanEvent {
   return PLAN_EVENT_TYPES.has(event.type);
@@ -29,6 +31,7 @@ export function isPlanEvent(event: { type: string }): event is PlanEvent {
 // プラン作りのツールの名前（planning-tools.ts）。AI パネルで「プランを作っています」と出し分けるのに使う
 export const PLANNING_TOOL_NAMES: ReadonlySet<string> = new Set([
   "start_planning",
+  "stop_planning",
   "set_home",
   "list_trips",
   "show_trip",

@@ -28,6 +28,7 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly ToolPermission[]
 
   // 旅行プランを作る（src/lib/planning-tools.ts）
   start_planning: ["read_trips", "show_on_screen"],
+  stop_planning: ["show_on_screen"], // 閉じるだけ。保存した旅行には触れない
   set_home: ["write_home"],
   list_trips: ["read_trips", "show_on_screen"],
   show_trip: ["read_trips", "show_on_screen"],
