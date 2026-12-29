@@ -1,6 +1,7 @@
 import { isAiConfigured, runChat } from "@/lib/ai";
 import { encodeChatEvent, parseChatRequest, parseSelectedPlaces, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
+import { placesFromSearch } from "@/lib/show-places";
 import { createPlanningTools } from "@/lib/planning-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -49,7 +50,12 @@ export async function POST(request: Request) {
             : await runChat(tools, messages, send);
         if (refused) send({ type: "error", message: "この質問には答えられませんでした" });
         // この回に調べた記録。画面が答えと一緒に持っておき、次に話しかけるときに送り直す
-        if (calls?.length) send({ type: "tools", calls });
+        if (calls?.length) {
+          send({ type: "tools", calls });
+          // 検索で見つけた場所は、地図でも選んだ状態にする
+          const places = placesFromSearch(calls);
+          if (places.length > 0) send({ type: "show_places", places });
+        }
         send({ type: "done" });
       } catch (e) {
         console.error("チャットに失敗", e);

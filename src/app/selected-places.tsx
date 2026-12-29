@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 type SelectedPlaces = {
   selectedIds: string[];
   toggle: (id: string) => void;
+  addSelected: (ids: string[]) => void; // まだ選んでいないものを選んだ状態にする（選んでいるものは外さない）
   highlightedIds: string[];
   setHighlightedIds: (ids: string[]) => void;
   registerPlaceNames: (names: string[]) => void;
@@ -25,6 +26,9 @@ export function SelectedPlacesProvider({ children }: { children: ReactNode }) {
   const toggle = useCallback((id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }, []);
+  const addSelected = useCallback((ids: string[]) => {
+    setSelectedIds((prev) => [...prev, ...ids.filter((id, i) => !prev.includes(id) && ids.indexOf(id) === i)]);
+  }, []);
   const [highlightedIds, setHighlightedIds] = useState<string[]>([]);
   // 地名の一覧は画面に出さないので、描画し直さずに済むよう ref に持つ
   const placeNamesRef = useRef<string[]>([]);
@@ -33,8 +37,8 @@ export function SelectedPlacesProvider({ children }: { children: ReactNode }) {
   }, []);
   const getPlaceNames = useCallback(() => placeNamesRef.current, []);
   const value = useMemo(
-    () => ({ selectedIds, toggle, highlightedIds, setHighlightedIds, registerPlaceNames, getPlaceNames }),
-    [selectedIds, toggle, highlightedIds, registerPlaceNames, getPlaceNames],
+    () => ({ selectedIds, toggle, addSelected, highlightedIds, setHighlightedIds, registerPlaceNames, getPlaceNames }),
+    [selectedIds, toggle, addSelected, highlightedIds, registerPlaceNames, getPlaceNames],
   );
   return <SelectedPlacesContext.Provider value={value}>{children}</SelectedPlacesContext.Provider>;
 }

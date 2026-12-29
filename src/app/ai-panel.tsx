@@ -76,6 +76,7 @@ export function AiPanel() {
   const {
     selectedIds: selectedPlaces,
     toggle: toggleSelected,
+    addSelected,
     setHighlightedIds,
     getPlaceNames,
   } = useSelectedPlaces();
@@ -225,6 +226,10 @@ export function AiPanel() {
             t.toldTool = true;
             speak("調べています。");
           }
+        } else if (event.type === "show_places") {
+          // 探して見つけた場所を、地図で選んだ状態にする（ピンが赤くなり、ポップアップが出る）。地図にない地名は除く
+          const onMap = new Set(getPlaceNames());
+          addSelected(event.places.filter((p) => onMap.has(p)));
         } else if (event.type === "tools") {
           t.calls = event.calls;
         } else if (event.type === "error") {
