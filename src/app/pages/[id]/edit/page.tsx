@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { deleteSavedPage, updateSavedPage } from "@/app/actions";
+import { DeletePageButton } from "@/app/delete-page-button";
 import { SavedPageForm } from "@/app/saved-page-form";
 import { placePath } from "@/lib/place-path";
 import { requireUser } from "@/lib/auth";
@@ -38,9 +39,7 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
         tagOptions={tagOptions}
       />
       <form action={deleteSavedPage.bind(null, page.id)}>
-        <button type="submit" className="button-secondary text-red-700 dark:text-red-400">
-          削除
-        </button>
+        <DeletePageButton />
       </form>
     </>
   );
