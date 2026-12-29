@@ -19,6 +19,7 @@ export type ChatEvent =
   | { type: "text"; text: string } // 返答の文字の断片
   | { type: "tool"; name: string } // データを調べ始めた（画面に「調べています」と出す）
   | { type: "tools"; calls: ToolCallRecord[] } // この回に調べた記録（返答の最後に 1 回）
+  | { type: "show_places"; places: string[] } // 探して見つけた場所（地名）を、地図で選んだ状態にする
   | { type: "done" }
   | { type: "error"; message: string }
   | PlanEvent; // プラン作りの出来事（plan-events.ts）
