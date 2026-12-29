@@ -62,7 +62,7 @@ function planSummary(trip: StoredTrip, plan: Plan) {
   };
 }
 
-function tripSummary(trip: StoredTrip, plans: Plan[]) {
+export function tripSummary(trip: StoredTrip, plans: Plan[]) {
   return {
     trip_id: trip.id,
     name: trip.name,
@@ -97,13 +97,14 @@ function createResolver(supabase: SupabaseClient, trip: StoredTrip) {
   };
 }
 
-// 旅行とプランを読み直して、画面に送る
+// 旅行とプランを読み直して画面に送り、その旅行を開く
 async function sendTrip(emit: Emit, tripId: string, showPlanId?: string) {
   const loaded = await getTrip(tripId);
   if (!loaded) return null;
   emit({ type: "trips", trips: [loaded.trip], plans: loaded.plans });
   const show = showPlanId ?? mainPlanOf(tripId, loaded.plans)?.id;
-  if (show) emit({ type: "show_plan", planId: show });
+  // プランがまだなければ、旅行だけを開く
+  emit(show ? { type: "show_plan", planId: show } : { type: "open_trip", tripId });
   return loaded;
 }
 
@@ -113,16 +114,32 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
       name: "start_planning",
       description:
         "旅行のプラン作りを始める。ユーザーが「ルートを考えたい」「旅行の計画を立てたい」「〇〇に行く予定を組みたい」のように、" +
-        "旅行の日程・回り方・交通手段・泊まる所を決めたがったら、最初に 1 回呼ぶ。" +
+        "旅行の日程・回り方・交通手段・泊まる所を決めたがったら、最初に 1 回呼ぶ。画面に新しい旅行の下書きが開く。" +
+        "すでに開いている旅行の相談では呼ばない。" +
         "自宅（出発地点）と、保存してある旅行の一覧を返す。自宅が null なら、プランを作る前にユーザーに自宅（最寄り駅か市区町村）を尋ね、set_home で登録する。",
       inputSchema: z.object({}),
       run: async () => {
-        emit({ type: "planning" });
+        emit({ type: "start_draft" });
         const [home, trips, plans] = await Promise.all([getHome(), listTrips(), listAllPlans()]);
         return JSON.stringify({
           home: home ? home.name : null,
           note: home ? undefined : "自宅が未登録です。ユーザーに最寄り駅か市区町村を尋ねて、set_home で登録してください",
           trips: trips.map((t) => ({ trip_id: t.id, name: t.name, status: TRIP_STATUS_LABEL[t.status], plan_count: plans.filter((p) => p.tripId === t.id).length })),
+        });
+      },
+    }),
+    betaZodTool({
+      name: "stop_planning",
+      description:
+        "開いている旅行を閉じて、プランカードと地図の経路を片付ける。ユーザーが「計画を立てるのをやめる」「この旅行は閉じて」のように、" +
+        "計画をやめたいとはっきり言ったら呼ぶ。閉じるだけで何も消えないので、確かめずに呼んでよい。" +
+        "保存した旅行を消す（delete_trip）のとは違う。",
+      inputSchema: z.object({}),
+      run: async () => {
+        emit({ type: "close_trip" });
+        return JSON.stringify({
+          ok: true,
+          note: "閉じました。保存した旅行を開いていたなら、保存してあり、メニューの「旅行一覧」から見られると短く伝えてください。下書きだったなら何も保存していないので、保存したとは言わないでください",
         });
       },
     }),
@@ -154,7 +171,7 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
     betaZodTool({
       name: "show_trip",
       description:
-        "1 つの旅行を開いて、決定したプラン（なければ最初のプラン）を左のプランカードと地図に出し、旅行とプランの要約を返す。" +
+        "保存した旅行を 1 つ開いて、決定したプラン（なければ最初のプラン）を左のプランカードと地図に出し、旅行とプランの要約を返す。" +
         "前に作った旅行の続きを相談するときに使う。trip_id は start_planning か list_trips の結果から使う。",
       inputSchema: z.object({ trip_id: id }),
       run: async ({ trip_id }) => {
@@ -165,7 +182,7 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
     betaZodTool({
       name: "create_trip",
       description:
-        "新しい旅行を作る（「北陸旅行」のような旅行そのもの。回り方の案はプランとして別に作る）。" +
+        "新しい旅行を作って開く（「北陸旅行」のような旅行そのもの。回り方の案はプランとして別に作る）。" +
         "回りたい場所が決まったら呼ぶ。出発地点はふつう自宅なので origin_name は入れない。" +
         "ユーザーが「今回は〇〇から」と言ったときだけ origin_name を入れる（自宅の設定は変わらない）。",
       inputSchema: z.object({
@@ -178,6 +195,7 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
         const result = await createTrip({ name: input.name, when: input.when ?? null, places: input.places, originName: input.origin_name });
         if (!result.ok) return fail(result.error);
         emit({ type: "trips", trips: [result.value], plans: [] });
+        emit({ type: "open_trip", tripId: result.value.id });
         return JSON.stringify({ ok: true, ...tripSummary(result.value, []) });
       },
     }),
@@ -203,7 +221,9 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
           originName: input.origin_name,
         });
         if (!result.ok) return fail(result.error);
-        const loaded = await sendTrip(emit, input.trip_id);
+        // 直すだけで、開いている旅行も、地図に出しているプランも変えない
+        const loaded = await getTrip(input.trip_id);
+        if (loaded) emit({ type: "trips", trips: [loaded.trip], plans: loaded.plans });
         return JSON.stringify({ ok: true, ...(loaded ? tripSummary(loaded.trip, loaded.plans) : {}) });
       },
     }),
@@ -306,7 +326,7 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
     }),
     betaZodTool({
       name: "show_plan",
-      description: "プランを左のプランカードと地図に出す。地図に出せるプランは 1 つだけ。「電車のプランを見せて」「車のほうに切り替えて」のときに使う。",
+      description: "プランを左のプランカードと地図に出し、その旅行を開く。地図に出せるプランは 1 つだけ。「電車のプランを見せて」「車のほうに切り替えて」のときに使う。",
       inputSchema: z.object({ plan_id: id }),
       run: async ({ plan_id }) => {
         const { trips, plans } = await getPlansWithTrips([plan_id]);

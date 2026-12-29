@@ -1,3 +1,4 @@
+import type { OpenTrip } from "./plan";
 import type { ChatWidget, PlanEvent } from "./plan-events";
 
 // AI パネル（ブラウザ）と /api/chat（サーバー）のやり取りの形。両方から使う。
@@ -118,6 +119,29 @@ export function parseSelectedPlaces(body: unknown): string[] | null {
     if (!result.includes(name)) result.push(name);
   }
   return result;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID.test(value);
+}
+
+// 画面から AI に伝える、開いている旅行。planId は地図に出しているプラン（なければ null）。
+// 名前や中身は送らず、サーバーが id から読み直す
+export type OpenTripRequest = Exclude<OpenTrip, { kind: "trip" }> | { kind: "trip"; tripId: string; planId: string | null };
+
+// 開いている旅行を確かめる。送られていなければ「なし」。形がおかしければ null
+export function parseOpenTrip(body: unknown): OpenTripRequest | null {
+  if (typeof body !== "object" || body === null) return null;
+  const open = (body as { openTrip?: unknown }).openTrip;
+  if (open === undefined) return { kind: "none" };
+  if (typeof open !== "object" || open === null) return null;
+  const { kind, tripId, planId } = open as Record<string, unknown>;
+  if (kind === "none" || kind === "draft") return { kind };
+  if (kind !== "trip" || !isUuid(tripId)) return null;
+  if (planId !== null && !isUuid(planId)) return null;
+  return { kind, tripId, planId };
 }
 
 export function encodeChatEvent(event: ChatEvent): string {

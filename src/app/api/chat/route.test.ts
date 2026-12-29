@@ -3,6 +3,7 @@ import { runChat } from "@/lib/ai";
 import { readChatEvents, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
 import { createPlanningTools } from "@/lib/planning-tools";
+import { getTrip } from "@/lib/trips";
 import { createClient } from "@/lib/supabase/server";
 import { CHAT_ALLOWED_PERMISSIONS, TOOL_PERMISSIONS } from "@/lib/tool-permissions";
 import { POST } from "./route";
@@ -17,6 +18,7 @@ vi.mock("@/lib/planning-tools", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/planning-tools")>();
   return { ...actual, createPlanningTools: vi.fn(actual.createPlanningTools) };
 });
+vi.mock("@/lib/trips", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/trips")>()), getTrip: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
 const getUser = vi.fn();
@@ -288,5 +290,68 @@ describe("POST /api/chat（ツールの権限）", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "AI に渡すツールの設定が正しくありません" });
     expect(runChat).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/chat（開いている旅行）", () => {
+  const tripId = "11111111-1111-4111-8111-111111111111";
+  const planId = "22222222-2222-4222-8222-222222222222";
+  const origin = { name: "横浜駅", lat: 35.46, lng: 139.62 };
+  const trip = { id: tripId, name: "北陸旅行", status: "planning" as const, origin, when: null, places: ["兼六園"], updatedAt: "2026-12-25T00:00:00Z" };
+  const plan = {
+    id: planId,
+    tripId,
+    name: "電車",
+    status: "draft" as const,
+    days: [{ spots: [{ name: "兼六園", lat: 36.56, lng: 136.66 }], legs: [], lodging: null }],
+  };
+  const lastOptions = () => vi.mocked(runChat).mock.calls[0][3];
+
+  beforeEach(() => {
+    vi.mocked(getTrip).mockReset();
+    vi.mocked(runChat).mockResolvedValue({ refused: false });
+  });
+
+  it("id から旅行を読み直し、地図に出しているプランの中身と一緒に AI に渡す", async () => {
+    vi.mocked(getTrip).mockResolvedValue({ trip, plans: [plan] });
+
+    await events(await POST(request({ ...conversation, openTrip: { kind: "trip", tripId, planId } })));
+
+    expect(getTrip).toHaveBeenCalledWith(tripId);
+    expect(lastOptions()).toMatchObject({
+      openTrip: {
+        kind: "trip",
+        trip: { trip_id: tripId, name: "北陸旅行" },
+        shownPlan: { plan_id: planId, days: [{ spots: ["兼六園"], legs: [], lodging: null }] },
+      },
+    });
+  });
+
+  it("下書きなら、下書きと伝える", async () => {
+    await events(await POST(request({ ...conversation, openTrip: { kind: "draft" } })));
+    expect(getTrip).not.toHaveBeenCalled();
+    expect(lastOptions()).toEqual({ openTrip: { kind: "draft" } });
+  });
+
+  it("もう消えた旅行なら、なしとして扱う", async () => {
+    vi.mocked(getTrip).mockResolvedValue(null);
+    await events(await POST(request({ ...conversation, openTrip: { kind: "trip", tripId, planId: null } })));
+    expect(lastOptions()).toBeUndefined();
+  });
+
+  it("形が正しくなければ 400、読めなければ 500 で、AI を呼ばない", async () => {
+    expect((await POST(request({ ...conversation, openTrip: { kind: "trip", tripId: "x" } }))).status).toBe(400);
+    vi.mocked(getTrip).mockRejectedValue(new Error("secret internal detail"));
+    const res = await POST(request({ ...conversation, openTrip: { kind: "trip", tripId, planId } }));
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("secret");
+    expect(runChat).not.toHaveBeenCalled();
+  });
+
+  it("AI に渡すツールは、stop_planning を含めて 20 個だけ", async () => {
+    await events(await POST(request(conversation)));
+    const names = (vi.mocked(runChat).mock.calls[0][0] as { name: string }[]).map((t) => t.name);
+    expect(names).toHaveLength(20);
+    expect(names).toContain("stop_planning");
   });
 });

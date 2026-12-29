@@ -71,7 +71,11 @@ export type Trip = {
   status: TripStatus;
   origin: Spot; // 出発地点（ふつうは自宅。「今回は大阪駅から」ならその旅行だけ変える）
   when: string | null; // 日付や時期（「11 月の連休」など）。決まっていなければ null
+  places?: string[]; // 回りたい場所（見本の旅行にはない）
 };
+
+// 開いている旅行。アプリ全体で 1 つだけ。下書きは、行き先が決まる前の、まだ保存していない旅行
+export type OpenTrip = { kind: "none" } | { kind: "draft" } | { kind: "trip"; tripId: string };
 
 export type Plan = {
   id: string;

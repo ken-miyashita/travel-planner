@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { PLAN_STATUS_LABEL, formatDuration, formatLength, formatYen, planTotals, type Plan, type Trip } from "@/lib/plan";
 import { PlanDetail, PlanStatusBadge, TripStatusBadge } from "../plan-card";
+import { usePlans } from "../plans";
 import { deleteTripAction } from "./actions";
 
 // 旅行ごとに、プランの一覧と「削除」「検討」のボタンを出す
@@ -18,6 +20,8 @@ export function TripList({ trips, plans }: { trips: Trip[]; plans: Plan[] }) {
 }
 
 function TripItem({ trip, plans }: { trip: Trip; plans: Plan[] }) {
+  const router = useRouter();
+  const { openSavedTrip } = usePlans();
   const [openId, setOpenId] = useState<string | null>(null);
   return (
     <li className="flex flex-col gap-2 rounded-md border border-zinc-200 p-4 dark:border-zinc-800">
@@ -33,7 +37,17 @@ function TripItem({ trip, plans }: { trip: Trip; plans: Plan[] }) {
           </p>
         </div>
         <div className="flex flex-none gap-2">
-          <Link href={`/?trip=${trip.id}`} className="button-secondary">
+          {/* ここで旅行を開いてから地図に戻る。地図の画面を作り直さずに済み、会話も残る。
+              新しいタブで開いたときは、URL の旅行が開く */}
+          <Link
+            href={`/?trip=${trip.id}`}
+            onNavigate={(e) => {
+              e.preventDefault();
+              openSavedTrip(trip, plans);
+              router.push("/");
+            }}
+            className="button-secondary"
+          >
             検討
           </Link>
           <DeleteTripButton trip={trip} />
@@ -62,7 +76,7 @@ function TripItem({ trip, plans }: { trip: Trip; plans: Plan[] }) {
                     aria-label={`${plan.name}（${PLAN_STATUS_LABEL[plan.status]}）の詳細`}
                     className="flex-none rounded-full px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"
                   >
-                    {open ? "閉じる" : "詳しく"}
+                    {open ? "たたむ" : "詳しく"}
                   </button>
                 </div>
                 {open && <PlanDetail plan={plan} />}
@@ -77,6 +91,7 @@ function TripItem({ trip, plans }: { trip: Trip; plans: Plan[] }) {
 
 // 削除ボタン。押すと確認のモーダルダイアログを出し、「削除する」で消す（プランも一緒に消える）
 function DeleteTripButton({ trip }: { trip: Trip }) {
+  const { removeTrip } = usePlans();
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +109,10 @@ function DeleteTripButton({ trip }: { trip: Trip }) {
     startTransition(async () => {
       const result = await deleteTripAction(trip.id);
       if (result.error) setError(result.error);
-      else setOpen(false);
+      else {
+        removeTrip(trip.id);
+        setOpen(false);
+      }
     });
   };
 

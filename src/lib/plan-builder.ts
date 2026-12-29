@@ -99,6 +99,15 @@ export async function buildPlanDays(draft: DraftDays, resolveName: Resolve): Pro
   return { ok: true, days };
 }
 
+// 保存したプランを、AI が書く形に戻す。AI が一部だけを直して保存し直すとき、ほかの日の中身を落とさないように渡す
+export function toDraftDays(days: PlanDay[]): DraftDays {
+  return days.map((day) => ({
+    spots: day.spots.map((s) => s.name),
+    legs: day.legs.map(({ from, to, mode, minutes, yen }) => ({ from, to, mode, minutes, yen })),
+    lodging: day.lodging?.name ?? null,
+  }));
+}
+
 // プランを作り直すとき、前に選んだ宿を引き継ぐ。同じ日に、同じ泊まる地域のままなら残す
 // （AI は宿を書かないので、引き継がないと作り直すたびに宿が外れてしまう）
 export function carryHotels(before: PlanDay[], after: PlanDay[]): PlanDay[] {

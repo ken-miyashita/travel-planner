@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type ToolCallRecord } from "@/lib/chat-protocol";
+import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho } from "@/lib/voice/echo";
@@ -46,6 +46,8 @@ type Turn = {
   toldTool: boolean;
   calls: ToolCallRecord[]; // この回に AI が調べた記録（返答の最後に届く）
   widgets: ChatWidget[]; // この回の返答に付ける、会話欄の部品
+  uiChanges: number; // 話しかけたときの getUiChanges()。変わっていたら、画面で別の旅行に変えている
+  forget: boolean; // この返答の間に旅行を閉じた。終わったら、ここまでの会話を AI に送らないようにする
 };
 
 // 返答のない回に部品だけが出たときの、返答の文（会話は user と assistant が交互で、文が空ではいけない）
@@ -72,7 +74,7 @@ export function AiPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
-  const { sample, planning, applyEvent } = usePlans();
+  const { sample, applyEvent, openTrip, shownPlan, closedCount, uiChanges, getUiChanges } = usePlans();
   const {
     selectedIds: selectedPlaces,
     toggle: toggleSelected,
@@ -84,8 +86,17 @@ export function AiPanel() {
   useEffect(() => {
     selectedRef.current = selectedPlaces;
   }, [selectedPlaces]);
+  // 開いている旅行。話しかけるたびに AI に伝える
+  const openTripRef = useRef<OpenTripRequest>({ kind: "none" });
+  useEffect(() => {
+    if (sample) return; // 見本の旅行は、サーバーにはない
+    openTripRef.current = openTrip.kind === "trip" ? { ...openTrip, planId: shownPlan?.id ?? null } : openTrip;
+  }, [sample, openTrip, shownPlan]);
 
   const messagesRef = useRef<ChatMessage[]>([]);
+  // ここより前の会話は、画面には残すが、AI には送らない。旅行を閉じたら、AI がその旅行の話を覚えていないようにする
+  const [memoryStart, setMemoryStart] = useState(0);
+  const memoryStartRef = useRef(0);
   const turnRef = useRef<Turn | null>(null);
   const carryRef = useRef(""); // 割り込みで返答がなかった話しかけ。次の話しかけとつなげて送る
   const utteranceRef = useRef(""); // 確定したが、まだ送っていない文字起こし
@@ -107,6 +118,11 @@ export function AiPanel() {
   function commit(next: ChatMessage[]) {
     messagesRef.current = next;
     setMessages(next);
+  }
+
+  function startMemoryAt(index: number) {
+    memoryStartRef.current = index;
+    setMemoryStart(index);
   }
 
   function publishHighlights() {
@@ -164,8 +180,15 @@ export function AiPanel() {
     } else {
       setInput(t.user);
     }
+    if (t.forget) startMemoryAt(messagesRef.current.length);
     setTurn(null);
     setStatus("idle");
+  }
+
+  // 画面で旅行を閉じた・別の旅行に変えたときは、返答も読み上げも止める。止めた話しかけは、次につなげない
+  function stopForUiChange() {
+    interrupt();
+    carryRef.current = "";
   }
 
   async function send(text: string, source: Source) {
@@ -183,6 +206,8 @@ export function AiPanel() {
       toldTool: false,
       calls: [],
       widgets: [],
+      uiChanges: getUiChanges(),
+      forget: false,
     };
     turnRef.current = t;
     lastSpokenRef.current = "";
@@ -192,12 +217,12 @@ export function AiPanel() {
     if (source === "text") setInput("");
 
     // 調べた記録は、直近の数回分だけを送る（大きくなりすぎないように）。会話欄の部品は画面の中だけのものなので送らない
-    const history: ChatMessage[] = trimToolRecords([...messagesRef.current, { role: "user", content }]).map(withoutWidgets);
+    const history: ChatMessage[] = trimToolRecords([...messagesRef.current.slice(memoryStartRef.current), { role: "user", content }]).map(withoutWidgets);
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history, selectedPlaces: selectedRef.current }),
+        body: JSON.stringify({ messages: history, selectedPlaces: selectedRef.current, openTrip: openTripRef.current }),
         signal: t.controller.signal,
       });
       if (!res.ok || !res.body) {
@@ -206,6 +231,7 @@ export function AiPanel() {
       }
       for await (const event of readChatEvents(res.body)) {
         if (turnRef.current !== t) return; // 割り込まれた
+        if (getUiChanges() !== t.uiChanges) return stopForUiChange();
         if (event.type === "text") {
           t.answer += event.text;
           setTurn({ user: content, reply: t.answer, widgets: t.widgets });
@@ -254,9 +280,31 @@ export function AiPanel() {
       // 返答がなかったときは、送った言葉を入力欄に戻す（会話は user と assistant が交互でないといけない）
       setInput(content);
     }
+    if (t.forget) startMemoryAt(messagesRef.current.length);
     setTurn(null);
     setStatus("idle");
   }
+
+  const seenUiChangesRef = useRef(uiChanges);
+  const onUiChange = useEffectEvent(() => stopForUiChange());
+  useEffect(() => {
+    if (seenUiChangesRef.current === uiChanges) return;
+    seenUiChangesRef.current = uiChanges;
+    onUiChange();
+  }, [uiChanges]);
+
+  // 旅行を閉じたら、それまでの会話を AI に送らない。AI が返答の途中で閉じたときは、その返答が終わってから。
+  // 上の「返答を止める」のあとに動くよう、この順に置く
+  const seenClosedRef = useRef(closedCount);
+  const onClosed = useEffectEvent(() => {
+    if (turnRef.current) turnRef.current.forget = true;
+    else startMemoryAt(messagesRef.current.length);
+  });
+  useEffect(() => {
+    if (seenClosedRef.current === closedCount) return;
+    seenClosedRef.current = closedCount;
+    onClosed();
+  }, [closedCount]);
 
   // ---- 声 ----
 
@@ -371,6 +419,7 @@ export function AiPanel() {
     interrupt();
     carryRef.current = "";
     commit([]);
+    startMemoryAt(0);
     setError(null);
     setInput("");
   }
@@ -399,14 +448,7 @@ export function AiPanel() {
           }`}
         >
           <header className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-            <h2 className="flex items-center gap-2 text-sm font-bold">
-              AI チャット
-              {planning && (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">
-                  プラン作り中
-                </span>
-              )}
-            </h2>
+            <h2 className="text-sm font-bold">AI チャット</h2>
             <div className="flex items-center gap-2">
               {voiceSupported && (
                 <>
@@ -480,10 +522,12 @@ export function AiPanel() {
             )}
             {messages.map((m, i) => (
               <Fragment key={i}>
+                {i > 0 && i === memoryStart && <ClosedDivider />}
                 <MessageBubble role={m.role} text={m.content} />
                 {m.widgets?.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
               </Fragment>
             ))}
+            {memoryStart > 0 && memoryStart === messages.length && <ClosedDivider />}
             {turn && <MessageBubble role="user" text={turn.user} />}
             {turn?.reply && <MessageBubble role="assistant" text={turn.reply} />}
             {turn?.widgets.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
@@ -549,6 +593,11 @@ function TopicBar({ places, onRemove }: { places: string[]; onRemove: (place: st
       )}
     </div>
   );
+}
+
+// 旅行を閉じたところの区切り。ここより前の会話は、AI は覚えていない
+function ClosedDivider() {
+  return <p className="border-t border-zinc-200 pt-2 text-center text-xs text-zinc-500 dark:border-zinc-800">旅行を閉じました。AI はここより前の会話を覚えていません</p>;
 }
 
 // 会話欄: AI との会話が流れる欄

@@ -1,10 +1,12 @@
-import { isAiConfigured, runChat } from "@/lib/ai";
-import { encodeChatEvent, parseChatRequest, parseSelectedPlaces, type ChatEvent } from "@/lib/chat-protocol";
+import { isAiConfigured, runChat, type OpenTripContext } from "@/lib/ai";
+import { encodeChatEvent, parseChatRequest, parseOpenTrip, parseSelectedPlaces, type ChatEvent } from "@/lib/chat-protocol";
 import { createChatTools } from "@/lib/chat-tools";
 import { placesFromSearch } from "@/lib/show-places";
-import { createPlanningTools } from "@/lib/planning-tools";
+import { toDraftDays } from "@/lib/plan-builder";
+import { createPlanningTools, tripSummary } from "@/lib/planning-tools";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { getTrip } from "@/lib/trips";
 import { CHAT_ALLOWED_PERMISSIONS, checkToolPermissions } from "@/lib/tool-permissions";
 
 // AI パネルからの会話。返答は NDJSON（1 行 1 つの JSON）で少しずつ返す。
@@ -27,6 +29,34 @@ export async function POST(request: Request) {
   const selectedPlaces = parseSelectedPlaces(body);
   if (!selectedPlaces) return Response.json({ error: "選んだ地点の形が正しくありません" }, { status: 400 });
 
+  // 開いている旅行。なければ「なし」。名前や中身は画面から受け取らず、id から読み直す
+  const openTripRequest = parseOpenTrip(body);
+  if (!openTripRequest) return Response.json({ error: "開いている旅行の形が正しくありません" }, { status: 400 });
+  let openTrip: OpenTripContext = { kind: "none" };
+  if (openTripRequest.kind === "trip") {
+    try {
+      const loaded = await getTrip(openTripRequest.tripId);
+      // ほかの画面で消した旅行なら「なし」のまま
+      if (loaded) {
+        const shown = loaded.plans.find((p) => p.id === openTripRequest.planId);
+        openTrip = {
+          kind: "trip",
+          trip: tripSummary(loaded.trip, loaded.plans),
+          shownPlan: shown ? { plan_id: shown.id, name: shown.name, days: toDraftDays(shown.days) } : null,
+        };
+      }
+    } catch (e) {
+      console.error("開いている旅行を読めませんでした", e);
+      return Response.json({ error: "開いている旅行を読めませんでした。少し待ってからもう一度話しかけてください" }, { status: 500 });
+    }
+  } else {
+    openTrip = openTripRequest;
+  }
+  const options = {
+    ...(selectedPlaces.length > 0 && { selectedPlaces }),
+    ...(openTrip.kind !== "none" && { openTrip }), // 省くと「なし」として AI に伝わる
+  };
+
   // プランのツールは、結果を画面にも送る。送り先（返答のストリーム）はまだないので、できたらそこへ回す
   let emit: (event: ChatEvent) => void = () => {};
   // 保存したページを調べるツールと、旅行プランを作るツール
@@ -45,8 +75,8 @@ export async function POST(request: Request) {
       emit = send;
       try {
         const { refused, calls } =
-          selectedPlaces.length > 0
-            ? await runChat(tools, messages, send, { selectedPlaces })
+          Object.keys(options).length > 0
+            ? await runChat(tools, messages, send, options)
             : await runChat(tools, messages, send);
         if (refused) send({ type: "error", message: "この質問には答えられませんでした" });
         // この回に調べた記録。画面が答えと一緒に持っておき、次に話しかけるときに送り直す

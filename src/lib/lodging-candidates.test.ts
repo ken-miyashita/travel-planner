@@ -57,6 +57,12 @@ describe("nextLodgingCandidates", () => {
   });
 });
 
+describe("nextLodgingCandidates（旅行を閉じる）", () => {
+  it("旅行を閉じたら消す", () => {
+    expect(nextLodgingCandidates(candidates, { type: "close_trip" })).toBeNull();
+  });
+});
+
 describe("visibleLodgingCandidates", () => {
   it("候補を探したプランを地図に出しているときだけ出す", () => {
     expect(visibleLodgingCandidates(candidates, plan([], "p1"))).toBe(candidates);

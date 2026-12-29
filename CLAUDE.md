@@ -33,6 +33,7 @@ MVP（`docs/plan-develop-mvp.md` の段階 1〜5）は実装済みで `main` に
 - 地図は `src/app/saved-pages-map.tsx`（Client Component）。`@vis.gl/react-google-maps` でピンを立て、`@googlemaps/markerclusterer` で近くのピンをまとめる
 - 緯度経度は、保存・更新のときにサーバー側で地名（title）から求める（`src/lib/geocode.ts`、Geocoding API）。見つからなければ null のまま保存し、地図には出さない
 - AI パネルのチャット（`/api/chat`）で AI に渡すツールは、ツールごとの権限を `src/lib/tool-permissions.ts` の表に書き、AI に渡す前に、許した権限（`CHAT_ALLOWED_PERMISSIONS`）の中に収まるかを確かめる。ツールを足したら表にも足す。許す権限を広げるときは、テスト（`src/app/api/chat/route.test.ts`）も変える
+- 開いている旅行は `PlansProvider`（`src/app/plans.tsx`、ルートの `layout.tsx`）が 1 つだけ持つ（決まりは `src/lib/plan-state.ts`）。画面の操作は状態を直接変え、AI のツールは出来事（`src/lib/plan-events.ts`）で同じ状態を変える。`/api/chat` には id だけを送り、サーバーが読み直して AI に伝える。URL の `?trip=` は `src/app/open-trip-url.tsx` が合わせる
 - Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`。プランの車の経路の Routes API にも使う）
 - プランの経路の線は、保存するときにサーバーで求める（`src/lib/route-path.ts`）。車は Routes API、電車は Transitous（無料の経路検索。キーはいらない）。求められなければ直線にする。Transitous の利用条件で、`User-Agent` にアプリの名前・版・連絡先を入れ、地図に出典（Transitous と OpenStreetMap）のリンクを出す。利用条件にソースコードの公開（OSI のライセンス）があるので、リポジトリは MIT ライセンス（`LICENSE`）にしている
 - プランの宿の候補は、Places API (New) で探す（`src/lib/lodging-search.ts`、サーバー用のキー）。宿の名前とリンクは AI に書かせず、選んだときにサーバーが ID から読み直す
