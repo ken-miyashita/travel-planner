@@ -52,7 +52,7 @@
 - **プレビューと手元は、本番と別のデータベース（テスト用 Supabase）を使う。** どちらも、まだマージしていないコードが動く。本番のデータには触れさせない
 - **API のキー（Claude API と Google Maps）は、本番とプレビューで共通にする。** 運用を簡単にするため。その代わり、使いすぎで止まるように上限を決める
   - Claude API: Anthropic のコンソールで、月の使用額の上限を決めている（月 5 ドル）
-  - Google Maps: サーバー用のキーは Geocoding API・Places API (New)・Routes API・Cloud Text-to-Speech API だけ、ブラウザ用のキーは Maps JavaScript API だけに制限している。ブラウザ用は `http://localhost:3000/*`・`https://travel.ken-system-design.com/*`・`https://*.vercel.app/*`（プレビュー版のため）を許可。Google Cloud の予算アラートは 10 ドルに対して 50%・90%・100% でメール。1 日の上限（割り当て）はまだ入れていない（Issue #10）
+  - Google Maps: サーバー用のキーは Geocoding API・Places API (New)・Routes API・Cloud Text-to-Speech API だけ、ブラウザ用のキーは Maps JavaScript API だけに制限している。ブラウザ用は `http://localhost:3000/*`・`https://travel.ken-system-design.com/*`・`https://*.vercel.app/*`（プレビュー版のため）を許可。Google Cloud の予算アラートは 10 ドルに対して 50%・90%・100% でメール。1 日の上限（割り当て）は、当分は無料トライアルなので入れていない。**有料に切り替える前に、必ず上限を設定する**（Issue #10）
 - **秘密の値は、コード・ログ・プルリクエスト・Issue に出さない。** 人に値を見せてもらう必要もない。値が入っているかは、名前だけで確かめる
 - `NEXT_PUBLIC_` で始まる値は、ブラウザに渡るので秘密にはできない。Supabase は行レベルセキュリティで、地図表示のキーはリファラー制限で守る
 - プレビュー版には Vercel の認証（Vercel Authentication）がかかっていて、Vercel にログインしている人しか開けない
