@@ -34,7 +34,7 @@
 - 地図は `src/app/saved-pages-map.tsx`（Client Component）。`@vis.gl/react-google-maps` でピンを立て、`@googlemaps/markerclusterer` で近くのピンをまとめる。その上に重ねる部品は、中身（`plan-content.tsx`・`place-content.tsx`）と配置（パソコンは `src/app/map-desktop/`、スマホは `src/app/map-phone/`）に分け、配置の部品は枠と並べ方だけを持つ。どちらの配置を使うかは `saved-pages-map.tsx` だけで決め（条件は `src/lib/narrow-screen.ts`）、中身の部品では CSS の `narrow:` で大きさだけを変える
 - 緯度経度は、保存・更新のときにサーバー側で地名（title）から求める（`src/lib/geocode.ts`、Geocoding API）。見つからなければ null のまま保存し、地図には出さない
 - AI パネルのチャット（`/api/chat`）で AI に渡すツールは、ツールごとの権限を `src/lib/tool-permissions.ts` の表に書き、AI に渡す前に、許した権限（`CHAT_ALLOWED_PERMISSIONS`）の中に収まるかを確かめる。ツールを足したら表にも足す。許す権限を広げるときは、テスト（`src/app/api/chat/route.test.ts`）も変える
-- AI との会話と声の処理は `ChatProvider`（`src/app/chat.tsx`、地図画面の `layout.tsx`）が 1 つだけ持つ。中身の部品は `src/app/chat-content.tsx`、枠は `src/app/map-desktop/ai-panel.tsx`。枠や中身の部品に会話の状態を持たせない（枠が替わると消え、2 つ置くとマイクも二重に動く）
+- AI との会話と声の処理は `ChatProvider`（`src/app/chat.tsx`、地図画面の `layout.tsx`）が 1 つだけ持つ。中身の部品は `src/app/chat-content.tsx`、枠は `src/app/map-desktop/ai-panel.tsx`（パソコン）と `src/app/map-phone/ai-sheet.tsx`（スマホ）。地図のように重い部品では、返答の文字が届くたびに描き直さないよう `useChat()` ではなく `useChatOpen()` を使う。枠や中身の部品に会話の状態を持たせない（枠が替わると消え、2 つ置くとマイクも二重に動く）
 - 開いている旅行は `PlansProvider`（`src/app/plans.tsx`、ルートの `layout.tsx`）が 1 つだけ持つ（決まりは `src/lib/plan-state.ts`）。画面の操作は状態を直接変え、AI のツールは出来事（`src/lib/plan-events.ts`）で同じ状態を変える。`/api/chat` には id だけを送り、サーバーが読み直して AI に伝える。URL の `?trip=` は `src/app/open-trip-url.tsx` が合わせる
 - 旅行を閉じたら、AI パネルはそれより前の会話を `/api/chat` に送らない（「閉じた」と伝えるだけでは、AI が旅行の話を続けるため）。会話欄の区切りと「新規の旅行」の最初の言葉は `src/lib/chat-notes.ts` で、画面の中だけで持ち、AI には送らない
 - 読み上げの声をマイクが拾うので、聞き取った言葉が AI の声かを `src/lib/voice/echo.ts` で見分ける。読み上げを止めた直後にも声の残りが届くので、読んでいた文の記録（`src/app/chat.tsx` の `lastSpokenRef`）はすぐには消さない

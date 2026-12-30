@@ -1,6 +1,6 @@
-// スマホの下のシートの決まり（docs/plan-develop-smartphone.md の段階 1）。画面の部品は src/app/map-phone/ にある。
+// スマホの下のシートの決まり（docs/plan-develop-smartphone.md の段階 1・2）。画面の部品は src/app/map-phone/ にある。
 
-export type SheetTab = "plan" | "places";
+export type SheetTab = "plan" | "places" | "ai";
 export type SheetSize = "small" | "medium" | "large";
 export type SheetHeights = Record<SheetSize, number>;
 
@@ -10,8 +10,23 @@ const PEEK_HEIGHT = 72; // 「小」で見せる中身の高さ（プランの�
 const TOP_SPACE = 68; // 「大」のとき、上のメニューと AI チャットボタンのために空ける高さ
 
 // いま中身があるタブ。並べる順
-export function availableTabs(hasTrip: boolean, placeCount: number): SheetTab[] {
-  return [...(hasTrip ? (["plan"] as const) : []), ...(placeCount > 0 ? (["places"] as const) : [])];
+export function availableTabs(hasTrip: boolean, placeCount: number, aiOpen = false): SheetTab[] {
+  return [
+    ...(hasTrip ? (["plan"] as const) : []),
+    ...(placeCount > 0 ? (["places"] as const) : []),
+    ...(aiOpen ? (["ai"] as const) : []),
+  ];
+}
+
+// タブの行を出すか。AI シートは、閉じるボタンもタブの行に置くので、1 つだけでも出す
+export function showsTabs(tabs: SheetTab[]): boolean {
+  return tabs.length > 1 || tabs[0] === "ai";
+}
+
+// 画面の操作で、ピンを選んだ・旅行を開いたとき: そのタブに切り替える。
+// AI と話している途中なら AI のまま（ピンを押すのは、AI に場所を渡す操作でもある）
+export function openTab(recent: SheetTab[], tab: "plan" | "places"): SheetTab[] {
+  return recent[0] === "ai" ? recent : touchTab(recent, tab);
 }
 
 // タブは「最近見た順」で覚え、先頭を出す。人がタブを選んだとき・ピンを押したとき・旅行を開いたときに、先頭に移す
@@ -37,6 +52,34 @@ export function sheetHeights(viewportHeight: number, tabCount: number, contentHe
   const medium = Math.round(Math.min(mediumMax, contentHeight === null ? mediumMax : frame + contentHeight));
   const small = Math.min(medium, frame + PEEK_HEIGHT);
   return { small, medium, large };
+}
+
+const AI_HALF_MIN = 320; // AI シートの「半分」で、会話欄がなくならない高さ
+
+// AI シートの高さ。「半分」（中）と「全画面」（大）だけで、「小」はない。中身の量では変えない。
+// 横にしたスマホのように低い画面では、半分だと会話欄が入らないので、「半分」も「全画面」と同じになる
+export function aiSheetHeights(viewportHeight: number): SheetHeights {
+  const large = Math.max(0, viewportHeight - TOP_SPACE);
+  const medium = Math.round(Math.min(large, Math.max(viewportHeight * 0.5, AI_HALF_MIN)));
+  return { small: medium, medium, large };
+}
+
+const KEYBOARD_MIN = 100; // 見えている範囲がこれより縮んだら、キーボードが出ているとみなす
+const KEYBOARD_COMPACT = 260; // キーボードの上がこれより低ければ、会話欄と入力欄だけにする
+
+export type KeyboardArea = { bottom: number; height: number; compact: boolean };
+
+// キーボードが出ているときに、AI シートを置く場所（画面の下からの位置と高さ）。出ていなければ null。
+// Android の Chrome も iPhone も、キーボードは画面の大きさ（innerHeight）を変えずに、見えている範囲（visualViewport）を縮め、
+// 入力欄が見えるように見えている範囲をずらすことがある。どこにずれていても、見えている範囲にぴったり重ねる
+export function keyboardArea(viewportHeight: number, visible: { height: number; offsetTop: number; scale: number }): KeyboardArea | null {
+  // 指で画面を拡大しているときも縮むので、区別する
+  if (Math.abs(visible.scale - 1) > 0.01 || viewportHeight - visible.height < KEYBOARD_MIN) return null;
+  return {
+    bottom: Math.round(viewportHeight - visible.offsetTop - visible.height),
+    height: Math.round(visible.height),
+    compact: visible.height < KEYBOARD_COMPACT,
+  };
 }
 
 // つまみを離したとき: 一番近い大きさにする
