@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLikelyEcho } from "./echo";
+import { isLikelyEcho, stripEcho } from "./echo";
 
 const spoken = "京都では清水寺と金閣寺を保存しています。清水寺は紅葉の時期がおすすめです。";
 
@@ -26,5 +26,27 @@ describe("isLikelyEcho", () => {
     expect(isLikelyEcho("え", spoken)).toBe(false);
     expect(isLikelyEcho("", spoken)).toBe(false);
     expect(isLikelyEcho("はい", "")).toBe(false);
+  });
+});
+
+describe("stripEcho", () => {
+  it("読み上げの最後の部分に人の言葉が続いていたら、人の言葉だけを残す", () => {
+    expect(stripEcho("清水寺は紅葉の時期がおすすめです 金閣寺の行き方を教えて", spoken)).toBe("金閣寺の行き方を教えて");
+  });
+
+  it("読み上げの最後が少し違う字で聞き取られても取り除く", () => {
+    expect(stripEcho("紅葉の時期がお勧めです函館はどう", spoken)).toBe("函館はどう");
+  });
+
+  it("全部が読み上げ声なら空にする", () => {
+    expect(stripEcho("清水寺は紅葉の時期がおすすめです", spoken)).toBe("");
+  });
+
+  it("読み上げと関係のない言葉はそのまま返す", () => {
+    expect(stripEcho("函館はどう？", spoken)).toBe("函館はどう？");
+  });
+
+  it("読み上げの終わりと短くしか重ならないときは取り除かない", () => {
+    expect(stripEcho("です、函館はどう？", spoken)).toBe("です、函館はどう？");
   });
 });

@@ -5,7 +5,7 @@ import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
-import { isLikelyEcho } from "@/lib/voice/echo";
+import { stripEcho } from "@/lib/voice/echo";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
@@ -322,9 +322,11 @@ export function AiPanel() {
     setHeard([utteranceRef.current, interimRef.current].filter(Boolean).join(" "));
   }
 
-  // 読み上げ中（直後も含む）に聞こえた言葉が読み上げ声なら、無視する
-  function isEcho(text: string) {
-    return speakerRef.current?.isSpeaking(ECHO_GRACE_MS) === true && isLikelyEcho(text, lastSpokenRef.current);
+  // 読み上げ中（直後も含む）に聞こえた言葉から、読み上げ声の部分を取り除く。
+  // 読み上げの終わりに人の言葉が続いていれば、人の言葉だけが残る
+  function withoutEcho(text: string) {
+    if (speakerRef.current?.isSpeaking(ECHO_GRACE_MS) !== true) return text;
+    return stripEcho(text, lastSpokenRef.current).trim();
   }
 
   // 人が話し始めたら、読み上げと進行中の返答を止める
@@ -333,8 +335,9 @@ export function AiPanel() {
   }
 
   const onInterim = useEffectEvent((text: string) => {
-    const trimmed = text.trim();
-    if (trimmed && isEcho(trimmed)) return;
+    const raw = text.trim();
+    const trimmed = withoutEcho(raw);
+    if (raw && !trimmed) return;
     if (trimmed) {
       bargeIn();
       window.clearTimeout(endTimerRef.current); // まだ話している
@@ -344,8 +347,8 @@ export function AiPanel() {
   });
 
   const onFinal = useEffectEvent((text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed || isEcho(trimmed)) return;
+    const trimmed = withoutEcho(text.trim());
+    if (!trimmed) return;
     bargeIn();
     utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
     interimRef.current = "";
