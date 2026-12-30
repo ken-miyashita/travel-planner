@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AiPanel } from "../ai-panel";
 import { Menu } from "../menu";
-import { PlanCard } from "../plan-card";
+import { PlanCard } from "../map-desktop/plan-card";
 import { SelectedPlacesProvider } from "../selected-places";
 
 // 地図画面: ウインドウいっぱいの地図（page.tsx）。左上にメニュー、右上に AI チャットボタンを置く（docs/ui-components.md）。

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { SavedPagesMap, type MapPage } from "../saved-pages-map";
+import type { MapPage } from "@/lib/map-page";
+import { SavedPagesMap } from "../saved-pages-map";
 import { OpenTripUrl } from "../open-trip-url";
 import { isUuid } from "@/lib/chat-protocol";
 import { listSavedPages } from "@/lib/saved-pages";

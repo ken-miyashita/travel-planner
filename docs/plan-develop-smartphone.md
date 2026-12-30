@@ -2,7 +2,7 @@
 
 スマホで開いたときに、決めたプランと場所を、地図と一緒に見られるようにする。
 
-**状態: 計画中。実装はまだ始めていない。** 各段階は、始める前に人の承認をもらう。
+**状態: 段階 1-1（ファイルの整理）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
 
 ## 目的
 
@@ -59,6 +59,7 @@
 名前は案。作るときに変わったら、ここも直す。
 
 ```text
+src/lib/map-page.ts            場所の型 MapPage（saved-pages-map.tsx から出す）
 src/lib/map-sheet.ts           シートの高さと、どのタブを出すかの決まり（新規）
 src/app/
   use-narrow-screen.ts         狭い画面かどうかの判定（新規。ここだけ）
@@ -69,6 +70,8 @@ src/app/
   map-desktop/
     plan-card.tsx              左の列の枠
     popup-layer.tsx            ポップアップ列・吹き出し線・動き（saved-pages-map.tsx から出す）
+    hover-tooltip.tsx          ホバー表示（saved-pages-map.tsx から出す）
+    marker-points.ts           ピンの画面上の位置。吹き出し線とホバー表示で使う（saved-pages-map.tsx から出す）
   map-phone/
     bottom-sheet.tsx           つまみと 3 段階の大きさ。中身を知らない（新規）
     map-sheet.tsx              地図のシート・シートのタブ・プランのシート・場所のシート（新規）
