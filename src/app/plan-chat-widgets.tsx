@@ -17,7 +17,7 @@ import type { ChatWidget } from "@/lib/plan-events";
 import { pickLodgingText, pickTransportText } from "@/lib/pick-text";
 import { SAMPLE_TRANSPORT_OPTIONS } from "@/lib/plan-sample";
 import { MessageBubble } from "./message-bubble";
-import { TripStatusBadge } from "./plan-card";
+import { TripStatusBadge } from "./plan-content";
 import { usePlans } from "./plans";
 
 // 会話欄に出す、プラン作りの部品（docs/ui-components.md）: 交通案カード・比較表・旅行一覧。

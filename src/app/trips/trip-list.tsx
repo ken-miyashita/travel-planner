@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { PLAN_STATUS_LABEL, formatDuration, formatLength, formatYen, planTotals, type Plan, type Trip } from "@/lib/plan";
-import { PlanDetail, PlanStatusBadge, TripStatusBadge } from "../plan-card";
+import { PlanDetail, PlanStatusBadge, TripStatusBadge } from "../plan-content";
 import { usePlans } from "../plans";
 import { deleteTripAction } from "./actions";
 
