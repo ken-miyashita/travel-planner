@@ -43,6 +43,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   network: "音声認識につながりませんでした（ネットワーク）",
 };
 
+const MAX_AUDIO_CAPTURE_RETRIES = 5;
+
 // 話しかけを聞き続ける。Chrome は黙っていると自分で止まるので、止めるまで自動で再開する。
 export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognizer {
   const Ctor = recognitionConstructor();
@@ -51,6 +53,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognize
   let wanted = false;
   let recognition: SpeechRecognitionLike | null = null;
   let restartTimer: number | undefined;
+  let audioCaptureFailures = 0;
 
   function open() {
     const r = new Ctor!();
@@ -59,6 +62,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognize
     r.interimResults = true;
     r.onstart = () => handlers.onListeningChange(true);
     r.onresult = (e) => {
+      audioCaptureFailures = 0;
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i];
@@ -71,6 +75,12 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognize
     r.onerror = (e) => {
       // no-speech（しばらく黙っていた）と aborted（自分で止めた）は、知らせなくてよい
       if (e.error === "no-speech" || e.error === "aborted") return;
+      // audio-capture は、iPad の Safari などで、画面の操作や読み上げのあとに一時的に起きることがある。
+      // マイクがつながっていれば再開で直るので、何度か静かに再開してから知らせる
+      if (e.error === "audio-capture" && wanted && audioCaptureFailures < MAX_AUDIO_CAPTURE_RETRIES) {
+        audioCaptureFailures++;
+        return; // wanted のまま。onend が再開する
+      }
       const message = ERROR_MESSAGES[e.error];
       if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
         wanted = false; // 再開しても同じなので止める
@@ -90,6 +100,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers): Recognize
     start() {
       if (wanted) return;
       wanted = true;
+      audioCaptureFailures = 0;
       open();
     },
     stop() {
