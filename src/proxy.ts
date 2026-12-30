@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SHARE_PATH } from "@/lib/share-target";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 // ログインしていなくても開ける画面（ログインと、パスワードを忘れたときの再設定）
@@ -38,6 +39,9 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
+    // 「共有」から開いた登録画面は、ログインしたあとに戻れるよう、共有された中身ごと渡す
+    const { pathname, search } = request.nextUrl;
+    if (pathname === SHARE_PATH && search) url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
 
@@ -45,5 +49,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // manifest.webmanifest は、ブラウザがログインの cookie なしで読む（src/app/manifest.ts）
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

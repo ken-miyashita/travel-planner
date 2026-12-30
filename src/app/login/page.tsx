@@ -11,12 +11,22 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <ResetDone searchParams={searchParams} />
       </Suspense>
       <ForgetOpenTrip />
-      <LoginForm />
+      <LoginForm>
+        <Suspense>
+          <NextField searchParams={searchParams} />
+        </Suspense>
+      </LoginForm>
       <Link href="/forgot-password" className="text-sm underline">
         パスワードを忘れた場合
       </Link>
     </main>
   );
+}
+
+// ログインしたあとに戻る場所（proxy.ts が付ける）。許すかどうかは、ログインの処理で確かめる
+async function NextField({ searchParams }: Pick<PageProps<"/login">, "searchParams">) {
+  const { next } = await searchParams;
+  return typeof next === "string" ? <input type="hidden" name="next" value={next} /> : null;
 }
 
 // パスワードの再設定（/reset-password）が済んで、ここに戻ってきたときに出す

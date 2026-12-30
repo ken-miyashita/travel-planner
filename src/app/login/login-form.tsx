@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { signIn, type LoginState } from "./actions";
 
-export function LoginForm() {
+// children は、フォームと一緒に送る隠しの欄
+export function LoginForm({ children }: { children?: ReactNode }) {
   const [state, action, pending] = useActionState<LoginState, FormData>(signIn, {});
 
   return (
     <form action={action} className="flex flex-col gap-4">
+      {children}
       <label className="flex flex-col gap-1">
         <span className="text-sm">メールアドレス</span>
         <input name="email" type="email" autoComplete="email" required className="input" />

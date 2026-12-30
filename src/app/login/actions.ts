@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { pathAfterLogin } from "@/lib/share-target";
 import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = { error?: string };
@@ -14,5 +15,5 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: "ログインできませんでした。メールアドレスとパスワードを確かめてください" };
 
-  redirect("/");
+  redirect(pathAfterLogin(formData.get("next")));
 }
