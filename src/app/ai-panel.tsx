@@ -6,7 +6,7 @@ import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, 
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { isLikelyEcho, shouldWaitForMore } from "@/lib/voice/echo";
-import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/lib/voice/google";
+import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio, unlockAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
@@ -403,6 +403,17 @@ export function AiPanel() {
     return () => {
       speakerRef.current?.cancel();
       onVoiceStopped();
+    };
+  }, [open, speakerOn]);
+
+  // iPad などは、画面を触った操作の中で鳴らした音声要素でないと、あとから鳴らせない。
+  // 読み上げがオンの間は、触るたびに音声要素を使えるようにしておく
+  useEffect(() => {
+    if (!open || !speakerOn) return;
+    const events = ["pointerdown", "touchend", "click", "keydown"] as const;
+    for (const e of events) document.addEventListener(e, unlockAudio, { passive: true });
+    return () => {
+      for (const e of events) document.removeEventListener(e, unlockAudio);
     };
   }, [open, speakerOn]);
 

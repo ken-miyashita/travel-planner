@@ -112,18 +112,48 @@ export async function fetchTtsAudio(text: string, signal: AbortSignal): Promise<
   return await res.blob();
 }
 
+// iPad・iPhone（Safari 系。Chrome も同じ）は、画面を触った操作の中で鳴らし始めた Audio 要素でないと、
+// あとから（音声を受け取ったあとに）鳴らそうとしても止められる。そこで 1 つの要素を使い回し、
+// 画面を触ったときに無音で一度鳴らして「許された要素」にしておく。
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let sharedEl: HTMLAudioElement | null = null;
+let inUse = false;
+
+function getSharedEl(): HTMLAudioElement {
+  sharedEl ??= new Audio();
+  return sharedEl;
+}
+
+// 画面を触った操作の中で呼ぶ。読み上げ中は触らない
+export function unlockAudio(): void {
+  if (typeof Audio === "undefined" || inUse) return;
+  const el = getSharedEl();
+  el.src = SILENT_WAV;
+  el.play().then(
+    () => {
+      if (!inUse) el.pause();
+    },
+    () => {},
+  );
+}
+
 export function createAudioElementPlayer(audio: Blob): AudioPlayer {
   const url = URL.createObjectURL(audio);
-  const el = new Audio(url);
+  const el = getSharedEl();
   let done = false;
   const release = () => {
     if (done) return;
     done = true;
+    inUse = false;
+    el.onplaying = el.onended = el.onerror = null;
     URL.revokeObjectURL(url);
   };
   return {
     play({ onStart, onEnd, onError }) {
       let started = false;
+      inUse = true;
+      el.src = url;
       // 読み終わりと失敗は、どちらか 1 回だけ知らせる（play() の失敗と onerror が両方来ることがある）
       const settle = (fn: () => void) => {
         if (done) return;
