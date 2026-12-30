@@ -2,7 +2,7 @@
 
 スマホで開いたときに、決めたプランと場所を、地図と一緒に見られるようにする。
 
-**状態: 段階 1-1（ファイルの整理）は完了（#133）。段階 1-2（スマホの配置）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
+**状態: 段階 1 は完了（#133・#134）。段階 2-1（AI チャットのファイルの整理）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
 
 ## 目的
 
@@ -69,7 +69,10 @@ src/app/
   plan-route.tsx               経路と凡例の中身
   plan-content.tsx             プランの見出し・要約・合計・詳細・決定ボタン（plan-card.tsx から出す）
   place-content.tsx            場所の説明（saved-pages-map.tsx から出す）
+  chat.tsx                     AI との会話と声の処理。状態を 1 つだけ持つ（段階 2-1 で ai-panel.tsx から出す）
+  chat-content.tsx             話題欄・会話欄・入力欄・マイクなどのボタン（段階 2-1 で ai-panel.tsx から出す）
   map-desktop/
+    ai-panel.tsx               AI パネルの枠（段階 2-1 で移す）
     plan-card.tsx              左の列の枠
     popup-layer.tsx            ポップアップ列・吹き出し線・動き（saved-pages-map.tsx から出す）
     hover-tooltip.tsx          ホバー表示（saved-pages-map.tsx から出す）
@@ -83,7 +86,7 @@ src/app/
     ai-sheet.tsx               AI シート（段階 2 で新規）
 ```
 
-`ai-panel.tsx` は、会話・音声の処理と見た目が 1 つの部品に入っている。段階 2 の最初に、処理を `use-chat.ts` に出す。段階 1 では触らない。
+`ai-panel.tsx` は、会話・音声の処理と見た目が 1 つの部品に入っている。段階 1 では触らず、段階 2-1 で、処理を `chat.tsx`、中身を `chat-content.tsx`、枠を `map-desktop/ai-panel.tsx` に分ける。処理は、AI パネルと AI シートの両方から使うので、`plans.tsx` と同じく Provider（`ChatProvider`）にする。
 
 ### 決まり
 
@@ -117,7 +120,7 @@ src/app/
 | 呼び名 | コードの名前 | 何か | 絵 |
 |---|---|---|---|
 | メニュー | `Menu` | 左上のハンバーガーメニュー | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
-| AI チャットボタン | `AiChatButton`（新。今は `AiPanel` の中） | 右上のボタン。AI パネルか AI シートを開く | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
+| AI チャットボタン | `AiChatButton`（新） | 右上のボタン。AI パネルか AI シートを開く | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
 | 地図 | `SavedPagesMap` | 画面いっぱいの地図 | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
 | ピン | `PageMarker` | 保存した 1 つの場所。選ぶと赤になる | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start)・[場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
 | まとめピン | `ClusteredMarkers` | 近くのピンを件数付きでまとめたもの | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
@@ -298,7 +301,10 @@ src/app/
 
 ## 段階 2: AI チャット
 
-細かいところは、段階 1 を使ってみてから決める。
+段階 1 と同じく、プルリクエストを 2 つに分ける。
+
+- **段階 2-1: ファイルの整理。** AI パネルを、処理・中身・枠に分ける。動きも見た目も変えない
+- **段階 2-2: AI シート。** 下の決まりは、すべてこちらで作る
 
 - AI との会話も下のシートに出し（AI シート）、「AI」タブを足す。大きさは「半分」と「全画面」を切り替える。半分なら、地図を見ながら話せる
 - 会話の途中で開いている旅行を見たいときは、「プラン」タブを押す。「AI」タブで会話に戻る（[絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Chat-Plan)）
