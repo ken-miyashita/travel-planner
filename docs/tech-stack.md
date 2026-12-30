@@ -10,6 +10,7 @@
 | 地図表示・ジオコーディング（地名 → 緯度経度）・車の経路 | Google Maps Platform（車の経路は Routes API） |
 | 電車の経路 | Transitous（公開されている無料の経路検索。非商用・ソース公開が条件） |
 | ワンクリック保存 | Chrome 拡張機能（TypeScript） |
+| Android の「共有」からの保存 | Web Share Target（ホーム画面に追加した Web アプリ。Service Worker は使わない） |
 | 地名の抽出・要約 | Claude API |
 | チャットの読み上げ | Google Cloud Text-to-Speech（Chirp 3: HD）。音声認識はブラウザ標準（Web Speech API） |
 | 公開先（ホスティング） | Vercel |
