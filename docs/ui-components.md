@@ -32,7 +32,7 @@
 | プランの状態の印 | `PlanStatusBadge`（同上） | 検討中・決定 |
 | 旅行の状態の印 | `TripStatusBadge`（同上） | 計画中・行った。旅行一覧で使う |
 | プラン詳細 | `PlanDetail`（同上） | プランカードの「詳しく」で開き、「たたむ」で閉じる、プランの中身。カードの中でスクロールする。経路が見つからず直線で描いている区間には「線は直線」と出す |
-| AI チャットボタン | （`AiPanel` の中） | 右上の「AI チャット」ボタン。押すと AI パネルが開く・閉じる |
+| AI チャットボタン | `AiChatButton`（`src/app/chat-content.tsx`） | 右上の「AI チャット」ボタン。押すと AI パネルが開く・閉じる |
 
 ## スマホの下のシート（`src/app/map-phone/`）
 
@@ -53,11 +53,14 @@
 
 | 呼び名 | コードの名前 | 何か |
 |---|---|---|
-| AI パネル | `AiPanel`（`src/app/ai-panel.tsx`） | 右に開く場所の全体 |
+| AI パネル | `AiPanel`（`src/app/map-desktop/ai-panel.tsx`） | 右に開く場所の全体。枠と並べ方だけを持つ |
 | パネルの見出し | （`AiPanel` の中） | 一番上の「AI チャット」の見出しと、マイク・スピーカー・最初から のボタン |
-| 話題欄 | `TopicBar` | 地図で選んだ場所（話題）を並べる欄。押すと話題から外す |
-| 会話欄 | `ChatLog` | AI との会話が流れる欄 |
-| 会話の区切り | `ChatDivider`（`src/app/ai-panel.tsx`。データは `ChatNote`） | 旅行を開いた・閉じたところに入る線と説明。閉じた区切りより前の会話を、AI は覚えていない |
+| マイクボタン | `MicButton`（`src/app/chat-content.tsx`） | 聞き取りのオン・オフ |
+| スピーカーボタン | `SpeakerButton`（同上） | 読み上げのオン・オフ |
+| 最初からボタン | `ResetChatButton`（同上） | 会話を消す。旅行は開いたまま |
+| 話題欄 | `TopicBar`（同上） | 地図で選んだ場所（話題）を並べる欄。押すと話題から外す |
+| 会話欄 | `ChatLog`（同上） | AI との会話が流れる欄 |
+| 会話の区切り | `ChatDivider`（同上。データは `ChatNote`） | 旅行を開いた・閉じたところに入る線と説明。閉じた区切りより前の会話を、AI は覚えていない |
 | 最初の言葉 | `newTripGreeting`（`src/lib/chat-notes.ts`） | 「新規の旅行」を押したときに、AI パネルが話しかける決まった文 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
 | 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧・宿の候補カードのどれか |
@@ -65,7 +68,7 @@
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |
 | 旅行一覧 | `TripList` | 会話欄に出す、保存した旅行の一覧 |
 | 宿の候補カード | `LodgingOptionCard`（`src/app/plan-chat-widgets.tsx`。データは `LodgingOption`） | 会話欄に出す、泊まる地域のまわりの宿の候補 1 つ。番号・名前・評価・Google マップへのリンク。番号は地図の宿の候補マークと同じ。一番新しい返答のものには「この宿にする」が付く |
-| 入力欄 | `ChatInput` | 一番下の、文字を打って送る欄 |
+| 入力欄 | `ChatInput`（`src/app/chat-content.tsx`） | 一番下の、文字を打って送る欄 |
 
 ## 地図の上のプランの表示
 
@@ -102,6 +105,7 @@
 | 関連地名 | `related_places` | 保存したページに出てくる地名。その地名で探したときに見つけるためのヒント |
 | タグ | `tags`（決まりは `src/lib/tags.ts`） | 保存したページに付ける、季節（春・夏・秋・冬・通年）と楽しみ方（温泉・ハイキングなど）。地名は入れない |
 | 場所 | `MapPage`（`src/lib/map-page.ts`） | 同じ地名（title）のページをまとめたもの。ピン 1 つに当たる |
+| 会話 | `useChat()`（`ChatProvider`。`src/app/chat.tsx`） | AI との会話と、声のやり取りの状態と操作。地図画面で 1 つだけ持つ |
 | 話題 | `SelectedPlaces` | 地図で選んで AI に渡す場所 |
 | 開いている旅行 | `openTrip`（型は `OpenTrip`。`PlansProvider`） | アプリ全体で 1 つだけ開いている旅行。なし・下書き・保存した旅行 のどれか |
 | 下書き | `OpenTrip` の `draft` | 行き先が決まる前の、まだ保存していない新しい旅行 |
