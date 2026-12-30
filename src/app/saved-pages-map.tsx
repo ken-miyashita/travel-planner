@@ -271,15 +271,32 @@ function pulseMarkers(markers: google.maps.marker.AdvancedMarkerElement[]) {
   for (const marker of markers) {
     const el = marker.content as HTMLElement | null;
     if (!el || typeof el.animate !== "function") continue;
-    el.animate(
-      [
-        { transform: "scale(1)", transformOrigin: "50% 100%" },
-        { transform: `scale(${PULSE_MAX_SCALE})`, transformOrigin: "50% 100%" },
-        { transform: "scale(1)", transformOrigin: "50% 100%" },
-      ],
-      { duration: PULSE_CYCLE_MS, iterations: PULSE_CYCLES, easing: "ease-in-out" },
-    );
+    startPulse(marker, el);
   }
+}
+
+const PULSE_WAIT_MAX_MS = 3000;
+
+// ズームが終わった時点では、クラスターを作り直す処理がまだ終わらず、ピンが地図（DOM）に戻っていないことがある
+// （描画の遅い iPad で起きた）。DOM から外れている要素のアニメは始まらず、あとで戻しても再開しないので、
+// ピンが地図に戻って DOM につながるまで待ってから動かす。
+function startPulse(marker: google.maps.marker.AdvancedMarkerElement, el: HTMLElement) {
+  const begin = performance.now();
+  const tryStart = () => {
+    if (marker.map && el.isConnected) {
+      el.animate(
+        [
+          { transform: "scale(1)", transformOrigin: "50% 100%" },
+          { transform: `scale(${PULSE_MAX_SCALE})`, transformOrigin: "50% 100%" },
+          { transform: "scale(1)", transformOrigin: "50% 100%" },
+        ],
+        { duration: PULSE_CYCLE_MS, iterations: PULSE_CYCLES, easing: "ease-in-out" },
+      );
+      return;
+    }
+    if (performance.now() - begin < PULSE_WAIT_MAX_MS) requestAnimationFrame(tryStart);
+  };
+  tryStart();
 }
 
 const ZOOM_DURATION_MS = 800;
