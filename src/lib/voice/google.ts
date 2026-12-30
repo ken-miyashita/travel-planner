@@ -112,18 +112,57 @@ export async function fetchTtsAudio(text: string, signal: AbortSignal): Promise<
   return await res.blob();
 }
 
+// iPad・iPhone（Safari 系。Chrome も同じ）は、画面を触った操作の中で鳴らし始めた Audio 要素でないと、
+// あとから（音声を受け取ったあとに）鳴らそうとしても止められる。そこで 1 つの要素を使い回し、
+// 画面を触ったときに無音で一度鳴らして「許された要素」にしておく。
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+let sharedEl: HTMLAudioElement | null = null;
+let inUse = false;
+
+// 音声要素を使い回すのは、iPad・iPhone だけ。パソコンの Chrome は文ごとに新しい要素で鳴らす
+// （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）。iPadOS は Mac と名乗ることがあるので、タッチの有無も見る
+export function needsUnlockedAudio(): boolean {
+  if (typeof navigator === "undefined") return false;
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
+  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+}
+
+function getSharedEl(): HTMLAudioElement {
+  sharedEl ??= new Audio();
+  return sharedEl;
+}
+
+// 画面を触った操作の中で呼ぶ。読み上げ中は触らない
+export function unlockAudio(): void {
+  if (typeof Audio === "undefined" || inUse || !needsUnlockedAudio()) return;
+  const el = getSharedEl();
+  el.src = SILENT_WAV;
+  el.play().then(
+    () => {
+      if (!inUse) el.pause();
+    },
+    () => {},
+  );
+}
+
 export function createAudioElementPlayer(audio: Blob): AudioPlayer {
   const url = URL.createObjectURL(audio);
-  const el = new Audio(url);
+  const shared = needsUnlockedAudio();
+  const el = shared ? getSharedEl() : new Audio();
   let done = false;
   const release = () => {
     if (done) return;
     done = true;
+    if (shared) inUse = false;
+    el.onplaying = el.onended = el.onerror = null;
     URL.revokeObjectURL(url);
   };
   return {
     play({ onStart, onEnd, onError }) {
       let started = false;
+      if (shared) inUse = true;
+      el.src = url;
       // 読み終わりと失敗は、どちらか 1 回だけ知らせる（play() の失敗と onerror が両方来ることがある）
       const settle = (fn: () => void) => {
         if (done) return;
