@@ -1,16 +1,16 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { formatLength, type Trip } from "@/lib/plan";
+import type { Trip } from "@/lib/plan";
 import {
+  DraftInfo,
   PlanDetail,
   PlanDetailToggle,
-  PlanHeader,
-  PlanStatusBadge,
   PlanStatusButton,
   PlanSummary,
-  PlanSwitcher,
+  PlanTitle,
   PlanTotals,
+  UnplannedTripInfo,
 } from "../plan-content";
 import { usePlans } from "../plans";
 
@@ -47,53 +47,20 @@ export function PlanCard() {
       aria-label="プランカード"
       className="fixed top-16 left-4 z-10 flex max-h-[50vh] w-72 min-h-0 flex-col rounded-xl border border-zinc-400 bg-white p-3 text-sm text-zinc-900 shadow-lg dark:border-zinc-500 dark:bg-zinc-950 dark:text-zinc-100"
     >
-      {shownTrip ? <TripBody trip={shownTrip} /> : <DraftBody />}
+      {shownTrip ? <TripBody trip={shownTrip} /> : <DraftInfo />}
     </section>
-  );
-}
-
-// 行き先が決まる前の、新しい旅行
-function DraftBody() {
-  return (
-    <>
-      <PlanHeader>
-        <span className="font-bold">新しい旅行</span>
-      </PlanHeader>
-      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">行き先はまだ決まっていません</p>
-    </>
   );
 }
 
 function TripBody({ trip }: { trip: Trip }) {
   const { shownPlan: plan } = usePlans();
   const [openId, setOpenId] = useState<string | null>(null);
-  const about = [`出発: ${trip.origin.name}`, trip.when].filter(Boolean).join(" ・ ");
-
-  if (!plan) {
-    return (
-      <>
-        <PlanHeader>
-          <span className="font-bold break-words">{trip.name}</span>
-        </PlanHeader>
-        <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">{about}</p>
-        <div className="mt-2 min-h-0 overflow-y-auto">
-          {trip.places && trip.places.length > 0 && <p>回りたい場所: {trip.places.join("、")}</p>}
-          <p className="text-zinc-600 dark:text-zinc-400">プランはまだありません</p>
-        </div>
-      </>
-    );
-  }
+  if (!plan) return <UnplannedTripInfo trip={trip} />;
 
   const open = openId === plan.id; // 別のプランに切り替えたらたたむ
   return (
     <>
-      <PlanHeader badge={<PlanStatusBadge status={plan.status} />}>
-        <span className="block text-xs text-zinc-600 dark:text-zinc-400">{trip.name}</span>
-        <PlanSwitcher plan={plan} />
-      </PlanHeader>
-      <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">
-        {formatLength(plan.days.length)} ・ {about}
-      </p>
+      <PlanTitle trip={trip} plan={plan} />
 
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto">
         <PlanSummary trip={trip} plan={plan} />

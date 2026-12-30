@@ -6,7 +6,7 @@ import { isUuid } from "@/lib/chat-protocol";
 import { listSavedPages } from "@/lib/saved-pages";
 import { getTrip } from "@/lib/trips";
 
-// 地図画面の地図。上に重ねるメニュー・プランカード・AI パネルは layout.tsx に置く。
+// 地図画面の地図。上に重ねるメニューと AI パネルは layout.tsx に置く。
 export default function Home({ searchParams }: { searchParams: Promise<{ trip?: string | string[] }> }) {
   return (
     <>

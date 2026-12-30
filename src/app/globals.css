@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* 狭い画面（スマホの配置を使う画面）。条件は src/lib/narrow-screen.ts とそろえる。
+   中身の部品で、ボタンの大きさや余白だけを変えるときに使う */
+@custom-variant narrow {
+  @media (max-width: 767.98px), (max-height: 499.98px) {
+    @slot;
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;

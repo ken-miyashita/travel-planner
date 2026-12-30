@@ -6,10 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickClusterTitles } from "@/lib/cluster-titles";
 import { easeInOut, fitRect, latLngToWorld, viewAt, worldToLatLng, zoomOfWidth, type View } from "@/lib/cluster-zoom";
 import type { MapPage } from "@/lib/map-page";
+import { fitDesktopRoute } from "./map-desktop/fit-route";
 import { HoverTooltip, type ClusterHover, type TooltipItem } from "./map-desktop/hover-tooltip";
+import { PlanCard } from "./map-desktop/plan-card";
 import { PopupLayer } from "./map-desktop/popup-layer";
+import { fitPhoneRoute } from "./map-phone/fit-route";
+import { MapSheet } from "./map-phone/map-sheet";
+import { useMapSheet } from "./map-phone/use-map-sheet";
 import { PlanRoute, RouteLegend } from "./plan-route";
 import { useSelectedPlaces } from "./selected-places";
+import { useNarrowScreen } from "./use-narrow-screen";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 // Advanced Marker には Map ID が要る。未設定なら Google の試用 ID を使う。
@@ -20,7 +26,7 @@ const COLOR_NORMAL = { background: "#fb90c6", borderColor: "#ee5fa6" }; // 少�
 const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
 // 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（ピンク）。
-// 選んだ場所の説明とホバー表示は、配置の部品（map-desktop/）が出す。
+// 選んだ場所の説明とホバー表示は、配置の部品（パソコンは map-desktop/、スマホは map-phone/）が出す。どちらを使うかは、ここだけで決める。
 // 選んでいる場所は AI パネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const { selectedIds, toggle, highlightedIds, registerPlaceNames } = useSelectedPlaces();
@@ -33,6 +39,8 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
 
   // 保存し直して場所がなくなったときに、選択も外す
   const selectedPages = useMemo(() => pages.filter((p) => selectedIds.includes(p.id)), [pages, selectedIds]);
+  const narrow = useNarrowScreen(); // null は、まだ分からない（ブラウザで動き始める前）
+  const sheet = useMapSheet(selectedPages);
   // ホバー中の場所（選んだピンでも、選んでいないピンでも出す）
   const [clusterTip, setClusterTip] = useState<TooltipItem | null>(null);
   const tooltipItems = useMemo<TooltipItem[]>(() => {
@@ -52,7 +60,8 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
 
   return (
     <APIProvider apiKey={API_KEY} language="ja">
-      <div className="absolute inset-0">
+      {/* スマホでは、地図の下端を下のシートの上端に合わせる。後ろの色は、シートの角の外に見える */}
+      <div className={`absolute inset-0 ${narrow ? "bg-[#e5e3df]" : ""}`} style={narrow ? { bottom: sheet.mapInset } : undefined}>
         <Map
           mapId={MAP_ID}
           defaultCenter={JAPAN}
@@ -61,21 +70,31 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           mapTypeControl={false}
           streetViewControl={false}
           fullscreenControl={false}
+          // スマホでは指で拡大・縮小できるので、ボタンは出さない
+          zoomControl={narrow ? false : undefined}
+          cameraControl={narrow ? false : undefined}
         >
           <ClusteredMarkers
             pages={pages}
             selectedIds={selectedIds}
             highlightedIds={highlightedIds}
-            onToggle={toggle}
+            onToggle={narrow ? sheet.pressPin : toggle}
             onHover={setHoveredId}
             onClusterHover={setClusterTip}
           />
-          <PlanRoute />
+          <PlanRoute fitRoute={narrow ? fitPhoneRoute : fitDesktopRoute} />
         </Map>
-        <RouteLegend />
+        {/* スマホでは、地図の下端にある Google のロゴと利用規約に重ならないよう、少し上げる */}
+        <RouteLegend className={narrow ? "inset-x-3 bottom-7" : "bottom-8 left-[320px]"} />
       </div>
-      <HoverTooltip items={tooltipItems} />
-      <PopupLayer selected={selectedPages} onClose={toggle} />
+      {narrow === true && <MapSheet sheet={sheet} onClosePlace={toggle} />}
+      {narrow === false && (
+        <>
+          <HoverTooltip items={tooltipItems} />
+          <PopupLayer selected={selectedPages} onClose={toggle} />
+          <PlanCard />
+        </>
+      )}
     </APIProvider>
   );
 }
