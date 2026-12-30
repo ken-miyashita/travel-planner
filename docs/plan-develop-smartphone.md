@@ -2,7 +2,7 @@
 
 スマホで開いたときに、決めたプランと場所を、地図と一緒に見られるようにする。
 
-**状態: 段階 1-1（ファイルの整理）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
+**状態: 段階 1-1（ファイルの整理）は完了（#133）。段階 1-2（スマホの配置）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
 
 ## 目的
 
@@ -61,6 +61,8 @@
 ```text
 src/lib/map-page.ts            場所の型 MapPage（saved-pages-map.tsx から出す）
 src/lib/map-sheet.ts           シートの高さと、どのタブを出すかの決まり（新規）
+src/lib/map-camera.ts          経路の収め方と、ピンの画面上の位置の計算（新規）
+src/lib/narrow-screen.ts       狭い画面の条件（新規。globals.css の narrow: とそろえる）
 src/app/
   use-narrow-screen.ts         狭い画面かどうかの判定（新規。ここだけ）
   saved-pages-map.tsx          地図とピン。配置をどちらか選ぶ
@@ -71,10 +73,13 @@ src/app/
     plan-card.tsx              左の列の枠
     popup-layer.tsx            ポップアップ列・吹き出し線・動き（saved-pages-map.tsx から出す）
     hover-tooltip.tsx          ホバー表示（saved-pages-map.tsx から出す）
+    fit-route.ts               経路の全体を見せる地図の動かし方（plan-route.tsx から出す）
     marker-points.ts           ピンの画面上の位置。吹き出し線とホバー表示で使う（saved-pages-map.tsx から出す）
   map-phone/
     bottom-sheet.tsx           つまみと 3 段階の大きさ。中身を知らない（新規）
     map-sheet.tsx              地図のシート・シートのタブ・プランのシート・場所のシート（新規）
+    use-map-sheet.ts           地図のシートの状態（新規）
+    fit-route.ts               経路の全体を見せる地図の動かし方（新規）
     ai-sheet.tsx               AI シート（段階 2 で新規）
 ```
 

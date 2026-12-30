@@ -8,6 +8,7 @@ import {
   VALUE_SOURCE_LABEL,
   daySummary,
   formatDuration,
+  formatLength,
   formatYen,
   planTotals,
   type Plan,
@@ -20,10 +21,10 @@ import { setPlanStatusAction } from "./plan-actions";
 import { usePlans } from "./plans";
 
 // プランの中身の部品（docs/ui-components.md）。枠は持たない。
-// どこにどう並べるかは、配置の部品（map-desktop/）と、使う画面（旅行一覧など）が決める。
+// どこにどう並べるかは、配置の部品（map-desktop/・map-phone/）と、使う画面（旅行一覧など）が決める。
 
 // プランの見出し。右に、旅行を閉じる X を置く
-export function PlanHeader({ children, badge }: { children: ReactNode; badge?: ReactNode }) {
+function PlanHeader({ children, badge }: { children: ReactNode; badge?: ReactNode }) {
   return (
     <div className="flex flex-none items-start justify-between gap-2">
       <h3 className="min-w-0 flex-1 leading-snug">{children}</h3>
@@ -31,6 +32,53 @@ export function PlanHeader({ children, badge }: { children: ReactNode; badge?: R
       <CloseTripButton />
     </div>
   );
+}
+
+// 行き先が決まる前の、新しい旅行
+export function DraftInfo() {
+  return (
+    <>
+      <PlanHeader>
+        <span className="font-bold">新しい旅行</span>
+      </PlanHeader>
+      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">行き先はまだ決まっていません</p>
+    </>
+  );
+}
+
+// プランがまだない旅行
+export function UnplannedTripInfo({ trip }: { trip: Trip }) {
+  return (
+    <>
+      <PlanHeader>
+        <span className="font-bold break-words">{trip.name}</span>
+      </PlanHeader>
+      <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">{aboutTrip(trip)}</p>
+      <div className="mt-2 min-h-0 overflow-y-auto">
+        {trip.places && trip.places.length > 0 && <p>回りたい場所: {trip.places.join("、")}</p>}
+        <p className="text-zinc-600 dark:text-zinc-400">プランはまだありません</p>
+      </div>
+    </>
+  );
+}
+
+// プランの見出しと、日数・出発地点・時期
+export function PlanTitle({ trip, plan }: { trip: Trip; plan: Plan }) {
+  return (
+    <>
+      <PlanHeader badge={<PlanStatusBadge status={plan.status} />}>
+        <span className="block text-xs text-zinc-600 dark:text-zinc-400">{trip.name}</span>
+        <PlanSwitcher plan={plan} />
+      </PlanHeader>
+      <p className="mt-0.5 flex-none text-xs text-zinc-600 dark:text-zinc-400">
+        {formatLength(plan.days.length)} ・ {aboutTrip(trip)}
+      </p>
+    </>
+  );
+}
+
+function aboutTrip(trip: Trip): string {
+  return [`出発: ${trip.origin.name}`, trip.when].filter(Boolean).join(" ・ ");
 }
 
 // 開いている旅行を閉じる X
@@ -42,7 +90,7 @@ function CloseTripButton() {
       onClick={closeTrip}
       aria-label="旅行を閉じる"
       title="旅行を閉じる（保存した旅行は消えません）"
-      className="-mt-1 -mr-1 flex h-7 w-7 flex-none items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      className="-mt-1 -mr-1 flex h-7 w-7 narrow:mt-0 narrow:h-11 narrow:w-11 flex-none items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
         <path d="M2 2l10 10M12 2L2 12" />
@@ -52,7 +100,7 @@ function CloseTripButton() {
 }
 
 // 同じ旅行のプランを切り替えるドロップダウンメニュー
-export function PlanSwitcher({ plan }: { plan: Plan }) {
+function PlanSwitcher({ plan }: { plan: Plan }) {
   const { plans, showPlan } = usePlans();
   const tripPlans = plans.filter((p) => p.tripId === plan.tripId);
   return (
@@ -60,7 +108,7 @@ export function PlanSwitcher({ plan }: { plan: Plan }) {
       aria-label="プランを切り替える"
       value={plan.id}
       onChange={(e) => showPlan(e.target.value)}
-      className="mt-0.5 w-full max-w-full rounded border border-zinc-300 bg-white px-1 py-0.5 font-bold dark:border-zinc-700 dark:bg-zinc-950"
+      className="mt-0.5 w-full max-w-full narrow:h-11 narrow:text-base rounded border border-zinc-300 bg-white px-1 py-0.5 font-bold dark:border-zinc-700 dark:bg-zinc-950"
     >
       {tripPlans.map((p) => (
         <option key={p.id} value={p.id}>
@@ -104,7 +152,7 @@ export function PlanDetailToggle({ open, onToggle }: { open: boolean; onToggle: 
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="rounded-full px-2 py-1 font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"
+      className="narrow:min-h-11 narrow:px-3 narrow:text-sm rounded-full px-2 py-1 font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"
     >
       {open ? "たたむ" : "詳しく"}
     </button>
@@ -143,7 +191,7 @@ export function PlanStatusButton({ plan }: { plan: Plan }) {
         type="button"
         onClick={change}
         disabled={pending}
-        className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1 font-medium text-zinc-900 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+        className="narrow:min-h-11 narrow:text-sm mt-1 w-full rounded-md border border-zinc-300 px-2 py-1 font-medium text-zinc-900 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
       >
         {pending ? "保存中…" : next === "decided" ? "決定にする" : "検討中に戻す"}
       </button>

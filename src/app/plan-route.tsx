@@ -3,17 +3,17 @@
 import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { useEffect } from "react";
 import { lodgingPosition, planPoints, type Lodging, type LodgingOption, type Spot } from "@/lib/plan";
-import { dayColor, fitPaddingFor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
+import { dayColor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
 // 地図の上のプランの表示（docs/ui-components.md）: 経路・出発地点マーク・宿マーク・凡例。
 // 地図に出すのは、プランカードに出しているプラン 1 つだけ。
 
-// 左の列（プランカードとポップアップ、幅 18rem）と、右の AI パネル（幅 28rem）に経路が隠れないように空ける
-const FIT_PADDING = { top: 96, right: 480, bottom: 96, left: 336 };
+export type FitRoute = (map: google.maps.Map, bounds: google.maps.LatLngBounds) => void;
 
-// 経路: 色は日ごと、線の形は交通手段（車は実線、電車は点線、飛行機は弧）。<Map> の中に置く
-export function PlanRoute() {
+// 経路: 色は日ごと、線の形は交通手段（車は実線、電車は点線、飛行機は弧）。<Map> の中に置く。
+// fitRoute は、経路の全体が見えるように地図を動かす関数。何に隠れるかは配置で違うので、配置の部品が決める（描画のたびに作り直さないこと）
+export function PlanRoute({ fitRoute }: { fitRoute: FitRoute }) {
   const map = useMap();
   const { shownTrip, shownPlan, lodgingCandidates } = usePlans();
 
@@ -49,11 +49,10 @@ export function PlanRoute() {
     // プランを切り替えたら、経路の全体が見えるように動かす
     const bounds = new google.maps.LatLngBounds();
     for (const p of planPoints(shownTrip, shownPlan)) bounds.extend(p);
-    const div = map.getDiv();
-    map.fitBounds(bounds, fitPaddingFor(FIT_PADDING, div.clientWidth, div.clientHeight));
+    fitRoute(map, bounds);
 
     return () => lines.forEach((line) => line.setMap(null));
-  }, [map, shownTrip, shownPlan]);
+  }, [map, shownTrip, shownPlan, fitRoute]);
 
   if (!shownPlan || !shownTrip) return null;
   return (
@@ -104,14 +103,14 @@ function LodgingCandidateMarker({ option, mark }: { option: LodgingOption; mark:
   );
 }
 
-// 凡例: 地図の下の、左の列のすぐ右に、日ごとの色と交通手段ごとの線の形を出す。<Map> の外に置く
-export function RouteLegend() {
+// 凡例: 日ごとの色と交通手段ごとの線の形を出す。<Map> の外に置く。位置は配置が className で決める
+export function RouteLegend({ className }: { className: string }) {
   const { shownPlan } = usePlans();
   if (!shownPlan) return null;
   return (
     <div
       aria-label="経路の凡例"
-      className="pointer-events-none absolute bottom-8 left-[320px] z-10 space-y-1.5 rounded-lg bg-white/95 px-3 py-2 text-xs text-zinc-900 shadow-md"
+      className={`pointer-events-none absolute z-10 space-y-1.5 rounded-lg bg-white/95 px-3 py-2 text-xs text-zinc-900 shadow-md ${className}`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {shownPlan.days.map((_, i) => (
