@@ -161,7 +161,8 @@ function ClusteredMarkers({
             renderer: createClusterRenderer(titlesOf, onClusterHover),
             onClusterClick: (_event, cluster, m) => {
               if (!cluster.bounds) return;
-              startZoomAnim(m, cluster.bounds);
+              const members = (cluster.markers ?? []) as google.maps.marker.AdvancedMarkerElement[];
+              startZoomAnim(m, cluster.bounds, () => blinkMarkers(members));
             },
           })
         : null,
@@ -252,9 +253,26 @@ function cancelZoomAnim() {
   zoomAnim = null;
 }
 
-function startZoomAnim(map: google.maps.Map, bounds: google.maps.LatLngBounds) {
+function startZoomAnim(map: google.maps.Map, bounds: google.maps.LatLngBounds, onDone: () => void) {
   cancelZoomAnim();
-  zoomAnim = animateToBounds(map, bounds);
+  zoomAnim = animateToBounds(map, bounds, onDone);
+}
+
+const BLINK_MS = 2000;
+const BLINK_CYCLE_MS = 500;
+
+// ズームが終わったあと、クラスターに含まれていたピンを 2 秒間点滅させる（選択の状態は変えない）。
+// 色やクラスではなく Web Animations API で透明度だけ動かすので、ピンの描画や脈打ち（.pin-pulse）と干渉しない。
+function blinkMarkers(markers: google.maps.marker.AdvancedMarkerElement[]) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const marker of markers) {
+    const el = marker.content as HTMLElement | null;
+    if (!el || typeof el.animate !== "function") continue;
+    el.animate([{ opacity: 1 }, { opacity: 0.1 }, { opacity: 1 }], {
+      duration: BLINK_CYCLE_MS,
+      iterations: BLINK_MS / BLINK_CYCLE_MS,
+    });
+  }
 }
 
 const ZOOM_DURATION_MS = 800;
@@ -263,8 +281,20 @@ const ZOOM_PADDING_PX = 48;
 
 // クラスターのピンが全部入る範囲まで、なめらかにズームする。計算の考え方は src/lib/cluster-zoom.ts。
 // 「視差効果を減らす」設定のときは、アニメなしで fitBounds する。
-function animateToBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds): { cancel: () => void } {
-  const none = { cancel: () => {} };
+function animateToBounds(
+  map: google.maps.Map,
+  bounds: google.maps.LatLngBounds,
+  onDone: () => void,
+): { cancel: () => void } {
+  // fitBounds で動かすときは、動きが止まった（idle）ところで終わりとする
+  const fitThenDone = () => {
+    map.fitBounds(bounds, ZOOM_PADDING_PX);
+    const l = map.addListener("idle", () => {
+      l.remove();
+      onDone();
+    });
+    return { cancel: () => l.remove() };
+  };
   const div = map.getDiv();
   const viewport = { width: div.clientWidth, height: div.clientHeight };
   const current = map.getBounds();
@@ -274,18 +304,14 @@ function animateToBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds)
     viewport.height === 0 ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
-    map.fitBounds(bounds, ZOOM_PADDING_PX);
-    return none;
+    return fitThenDone();
   }
 
   // 今の表示範囲（四隅のうち左上と右下）を世界の平面の位置にする
   const nw = latLngToWorld(current.getNorthEast().lat(), current.getSouthWest().lng());
   const se = latLngToWorld(current.getSouthWest().lat(), current.getNorthEast().lng());
   const from: View = { cx: (nw.x + se.x) / 2, cy: (nw.y + se.y) / 2, w: se.x - nw.x };
-  if (!(from.w > 0)) {
-    map.fitBounds(bounds, ZOOM_PADDING_PX);
-    return none;
-  }
+  if (!(from.w > 0)) return fitThenDone();
   const bn = latLngToWorld(bounds.getNorthEast().lat(), bounds.getSouthWest().lng());
   const bs = latLngToWorld(bounds.getSouthWest().lat(), bounds.getNorthEast().lng());
   const to = fitRect({ west: bn.x, east: bs.x, north: bn.y, south: bs.y }, viewport, ZOOM_PADDING_PX, ZOOM_MAX);
@@ -297,6 +323,7 @@ function animateToBounds(map: google.maps.Map, bounds: google.maps.LatLngBounds)
     const v = viewAt(from, to, easeInOut(t));
     map.moveCamera({ center: worldToLatLng(v.cx, v.cy), zoom: zoomOfWidth(v.w, viewport.width) });
     if (t < 1) frame = requestAnimationFrame(step);
+    else onDone();
   };
   frame = requestAnimationFrame(step);
   return { cancel: () => cancelAnimationFrame(frame) };
