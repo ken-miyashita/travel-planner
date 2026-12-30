@@ -64,3 +64,21 @@ export function isStraightFallback(leg: Leg): boolean {
 export function usesTransitous(plan: Plan): boolean {
   return plan.days.some((d) => d.legs.some((l) => l.pathSource === "transitous"));
 }
+
+export type FitPadding = { top: number; right: number; bottom: number; left: number };
+
+// fitBounds の余白を、地図の大きさに収まるように縮める。
+// 余白が地図より大きいと、拡大率が負になって世界地図（地球 1 周以上）になる（iPad など幅の狭い画面）。
+// 余白の合計は、幅・高さそれぞれの半分までにして、経路の見える範囲を半分以上残す。
+export function fitPaddingFor(padding: FitPadding, width: number, height: number): FitPadding {
+  const shrink = (a: number, b: number, size: number): [number, number] => {
+    const limit = Math.max(0, size) * 0.5;
+    const total = a + b;
+    if (total <= limit) return [a, b];
+    const k = limit / total;
+    return [Math.floor(a * k), Math.floor(b * k)];
+  };
+  const [left, right] = shrink(padding.left, padding.right, width);
+  const [top, bottom] = shrink(padding.top, padding.bottom, height);
+  return { top, right, bottom, left };
+}

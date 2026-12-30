@@ -3,7 +3,7 @@
 import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { useEffect } from "react";
 import { lodgingPosition, planPoints, type Lodging, type LodgingOption, type Spot } from "@/lib/plan";
-import { dayColor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
+import { dayColor, fitPaddingFor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
 // 地図の上のプランの表示（docs/ui-components.md）: 経路・出発地点マーク・宿マーク・凡例。
@@ -49,7 +49,8 @@ export function PlanRoute() {
     // プランを切り替えたら、経路の全体が見えるように動かす
     const bounds = new google.maps.LatLngBounds();
     for (const p of planPoints(shownTrip, shownPlan)) bounds.extend(p);
-    map.fitBounds(bounds, FIT_PADDING);
+    const div = map.getDiv();
+    map.fitBounds(bounds, fitPaddingFor(FIT_PADDING, div.clientWidth, div.clientHeight));
 
     return () => lines.forEach((line) => line.setMap(null));
   }, [map, shownTrip, shownPlan]);

@@ -97,3 +97,22 @@ describe("usesTransitous", () => {
     expect(usesTransitous(plan([]))).toBe(false);
   });
 });
+
+describe("fitPaddingFor", () => {
+  const pad = { top: 96, right: 480, bottom: 96, left: 336 };
+  it("広い画面では余白を変えない", async () => {
+    const { fitPaddingFor } = await import("./plan-route");
+    expect(fitPaddingFor(pad, 1920, 1080)).toEqual(pad);
+  });
+  it("iPad のように狭い画面では、余白の合計を幅の半分以下にする", async () => {
+    const { fitPaddingFor } = await import("./plan-route");
+    const r = fitPaddingFor(pad, 810, 1080);
+    expect(r.left + r.right).toBeLessThanOrEqual(405);
+    expect(r.left).toBeGreaterThan(0);
+    expect(r.top).toBe(96);
+  });
+  it("大きさが 0 でも負の値にならない", async () => {
+    const { fitPaddingFor } = await import("./plan-route");
+    expect(fitPaddingFor(pad, 0, 0)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+});
