@@ -66,13 +66,13 @@ export function LodgingOptionCard({ option, mark, onPick }: { option: LodgingOpt
         <div className="font-semibold">{option.name}</div>
         <div className="text-xs text-zinc-600 dark:text-zinc-400">
           {formatRating(option.rating, option.ratingCount)} ・{" "}
-          <a href={option.url} target="_blank" rel="noreferrer" className="text-blue-700 underline dark:text-blue-300">
+          <a href={option.url} target="_blank" rel="noreferrer" className="narrow:inline-block narrow:py-2 text-blue-700 underline dark:text-blue-300">
             Google マップで見る
           </a>
         </div>
       </div>
       {onPick && (
-        <button type="button" onClick={onPick} className={`ml-auto self-center rounded-full px-2 py-1 hover:bg-blue-50 dark:hover:bg-blue-950 ${PICK_LABEL}`}>
+        <button type="button" onClick={onPick} className={`narrow:min-h-11 ml-auto self-center rounded-full px-2 py-1 hover:bg-blue-50 dark:hover:bg-blue-950 ${PICK_LABEL}`}>
           この宿にする
         </button>
       )}
@@ -134,7 +134,7 @@ export function PlanComparisonTable({
                 {p.id === shownId ? (
                   <span className="text-zinc-500">地図に表示中</span>
                 ) : (
-                  <button type="button" onClick={() => onShow(p.id)} className="font-medium text-blue-700 underline dark:text-blue-300">
+                  <button type="button" onClick={() => onShow(p.id)} className="narrow:min-h-11 font-medium text-blue-700 underline dark:text-blue-300">
                     地図に出す
                   </button>
                 )}

@@ -13,7 +13,7 @@ import type { Recognizer, Speaker } from "@/lib/voice/types";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
-// AI との会話と、声のやり取りの処理。画面の見た目は持たない（中身は chat-content.tsx、枠は map-desktop/ai-panel.tsx）。
+// AI との会話と、声のやり取りの処理。画面の見た目は持たない（中身は chat-content.tsx、枠は map-desktop/ai-panel.tsx と map-phone/ai-sheet.tsx）。
 // 会話や入力中の文字が、AI パネルの置き方が変わっても消えないよう、枠の外の共通の親に 1 つだけ置く。
 // 2 つ置くと、マイクも二重に動く。
 //
@@ -61,9 +61,21 @@ const noopSubscribe = () => () => {};
 type Chat = ReturnType<typeof useChatState>;
 
 const ChatContext = createContext<Chat | null>(null);
+const ChatOpenContext = createContext(false);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-  return <ChatContext.Provider value={useChatState()}>{children}</ChatContext.Provider>;
+  const chat = useChatState();
+  return (
+    <ChatContext.Provider value={chat}>
+      <ChatOpenContext.Provider value={chat.open}>{children}</ChatOpenContext.Provider>
+    </ChatContext.Provider>
+  );
+}
+
+// 会話の画面（AI パネルか AI シート）を開いているか。useChat() だと、返答の文字が届くたびに描き直しになるので、
+// 地図のように重い部品では、こちらを使う
+export function useChatOpen(): boolean {
+  return useContext(ChatOpenContext);
 }
 
 export function useChat(): Chat {

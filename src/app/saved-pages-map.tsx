@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pickClusterTitles } from "@/lib/cluster-titles";
 import { easeInOut, fitRect, latLngToWorld, viewAt, worldToLatLng, zoomOfWidth, type View } from "@/lib/cluster-zoom";
 import type { MapPage } from "@/lib/map-page";
+import { AiPanel } from "./map-desktop/ai-panel";
 import { fitDesktopRoute } from "./map-desktop/fit-route";
 import { HoverTooltip, type ClusterHover, type TooltipItem } from "./map-desktop/hover-tooltip";
 import { PlanCard } from "./map-desktop/plan-card";
@@ -26,7 +27,7 @@ const COLOR_NORMAL = { background: "#fb90c6", borderColor: "#ee5fa6" }; // 少�
 const COLOR_SELECTED = { background: "#ef4444", borderColor: "#b91c1c" }; // 赤
 
 // 画面いっぱいの地図。ピンを押すと選び（赤）、もう一度押すと外す（ピンク）。
-// 選んだ場所の説明とホバー表示は、配置の部品（パソコンは map-desktop/、スマホは map-phone/）が出す。どちらを使うかは、ここだけで決める。
+// 選んだ場所の説明・プラン・AI との会話は、配置の部品（パソコンは map-desktop/、スマホは map-phone/）が出す。どちらを使うかは、ここだけで決める。
 // 選んでいる場所は AI パネルでも使うので、共通の親（SelectedPlacesProvider）が持つ。
 export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
   const { selectedIds, toggle, highlightedIds, registerPlaceNames } = useSelectedPlaces();
@@ -93,6 +94,7 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           <HoverTooltip items={tooltipItems} />
           <PopupLayer selected={selectedPages} onClose={toggle} />
           <PlanCard />
+          <AiPanel />
         </>
       )}
     </APIProvider>

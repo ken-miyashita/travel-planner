@@ -2,7 +2,7 @@
 
 スマホで開いたときに、決めたプランと場所を、地図と一緒に見られるようにする。
 
-**状態: 段階 1 は完了（#133・#134）。段階 2-1（AI チャットのファイルの整理）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
+**状態: 段階 1 は完了（#133・#134）。段階 2-1（AI チャットのファイルの整理）は完了（#135）。段階 2-2（AI シート）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
 
 ## 目的
 
@@ -83,7 +83,8 @@ src/app/
     map-sheet.tsx              地図のシート・シートのタブ・プランのシート・場所のシート（新規）
     use-map-sheet.ts           地図のシートの状態（新規）
     fit-route.ts               経路の全体を見せる地図の動かし方（新規）
-    ai-sheet.tsx               AI シート（段階 2 で新規）
+    ai-sheet.tsx               AI シート（段階 2-2 で新規）
+    use-keyboard.ts            キーボードの上の、見えている範囲（段階 2-2 で新規）
 ```
 
 `ai-panel.tsx` は、会話・音声の処理と見た目が 1 つの部品に入っている。段階 1 では触らず、段階 2-1 で、処理を `chat.tsx`、中身を `chat-content.tsx`、枠を `map-desktop/ai-panel.tsx` に分ける。処理は、AI パネルと AI シートの両方から使うので、`plans.tsx` と同じく Provider（`ChatProvider`）にする。
@@ -197,6 +198,7 @@ src/app/
 | 場所のシート | `PlaceSheet`（新） | 下のシートに、選んだ場所の説明を並べたもの | [場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
 | シートのタブ | `SheetTabs`（新） | 下のシートの上端で、「プラン」「場所」「AI」（段階 2）を切り替える。中身が 2 つ以上あるときだけ出す | [場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
 | AI シート | `AiSheet`（新。段階 2） | 下のシートに、AI との会話を入れたもの | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
+| マイクの印 | `MicOnMark`（新。段階 2） | 「AI」タブの赤い印。マイクがオンの間に出す | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
 | AI シートを閉じるボタン | `CloseAiSheetButton`（新。段階 2） | AI シートを閉じて、マイクと読み上げを止める。「AI」タブも消える | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
 
 ### 共通: ほかの画面
@@ -313,9 +315,22 @@ src/app/
 - ほかのタブを見ている間も、会話・返答・読み上げ・聞き取りを続ける。プランを見ながら「2 日目をゆっくりにして」と話せるようにする。マイクがオンの間は、「AI」タブに赤い印を出す
 - マイクを止めるのは、マイクボタンか、AI シートを閉じたとき。AI シートを閉じても、会話は残る
 - 「AI チャット」の見出しは出さない。タブが見出しを兼ねる。マイク・スピーカー・最初から のボタンは、話題欄の右に置く
-- キーボードが出ても、入力欄が見えるようにする
+- 「AI チャット」ボタンは、AI シートを開いている間は隠す。「AI」タブと閉じるボタンがあるため
+- 「新規の旅行」を押したら、ほかのタブを見ていても「AI」に切り替える。AI が話しかけるため
+- 横にした低い画面では、「半分」に会話欄が入らないので、「半分」も「全画面」と同じ高さにする
+- キーボードが出ても、入力欄が見えるようにする。キーボードの上の、見えている範囲いっぱいに広げる
 - マイク・スピーカーなどのボタンを、指で押しやすい大きさにする
 - 声のやり取りが Android の Chrome で動くかを確かめる。音声認識の出方が、パソコンと違うことがある
+
+### 確かめること（段階 2-2）
+
+- `npm run lint`・`npm test`・`npm run build` を通す
+- プレビュー版を Pixel 6 で開き、次を人が確かめる
+  - 声で話すと、言葉が 1 回だけ正しく入り、返答が読み上げられる。読み上げの声を、自分の言葉として拾わない
+  - 入力欄を押してキーボードが出ても、入力欄が見える。閉じると元の大きさに戻る
+  - 話しながら「プラン」「場所」を見て、「AI」に戻れる。その間も声が続く
+  - AI シートを閉じると、マイクが止まる
+- パソコンの Chrome で、AI パネルが今までと変わらないことを確かめる
 
 ## 段階 3: 保存
 

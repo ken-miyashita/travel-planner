@@ -4,7 +4,7 @@ import { useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef } from "react";
 import { pointOnScreen } from "@/lib/map-camera";
 import type { MapPage } from "@/lib/map-page";
-import type { SheetSize, SheetTab } from "@/lib/map-sheet";
+import { showsTabs, type SheetSize, type SheetTab } from "@/lib/map-sheet";
 import { PlaceInfo } from "../place-content";
 import {
   DraftInfo,
@@ -17,16 +17,20 @@ import {
   UnplannedTripInfo,
 } from "../plan-content";
 import { usePlans } from "../plans";
+import { AiSheet, CloseAiSheetButton, MicOnMark } from "./ai-sheet";
 import { BottomSheet } from "./bottom-sheet";
+import { useKeyboard } from "./use-keyboard";
 import type { MapSheetState } from "./use-map-sheet";
 
-const TAB_LABEL: Record<SheetTab, string> = { plan: "プラン", places: "場所" };
+const TAB_LABEL: Record<SheetTab, string> = { plan: "プラン", places: "場所", ai: "AI" };
 
-// 地図のシート（docs/ui-components.md）: 下のシートに、プランか、選んだ場所の説明を出す。<APIProvider> の中に置く
+// 地図のシート（docs/ui-components.md）: 下のシートに、プラン・選んだ場所の説明・AI との会話のどれかを出す。<APIProvider> の中に置く
 export function MapSheet({ sheet, onClosePlace }: { sheet: MapSheetState; onClosePlace: (id: string) => void }) {
   const { shownPlan } = usePlans();
+  const keyboard = useKeyboard();
   useKeepPinInView(sheet);
   if (sheet.tab === null) return null;
+  const typing = sheet.tab === "ai" ? keyboard : null;
   return (
     <BottomSheet
       label={`${TAB_LABEL[sheet.tab]}のシート`}
@@ -36,11 +40,15 @@ export function MapSheet({ sheet, onClosePlace }: { sheet: MapSheetState; onClos
       onSize={sheet.setSize}
       onDrag={sheet.setDragHeight}
       onContentHeight={sheet.setContentHeight}
-      scrollKey={sheet.tab === "plan" ? `plan:${shownPlan?.id ?? ""}` : `places:${sheet.pressed?.count ?? 0}`}
-      tabs={sheet.tabs.length > 1 && <SheetTabs tabs={sheet.tabs} current={sheet.tab} placeCount={sheet.places.length} onSelect={sheet.selectTab} />}
+      scrollKey={sheet.tab === "plan" ? `plan:${shownPlan?.id ?? ""}` : sheet.tab === "ai" ? "ai" : `places:${sheet.pressed?.count ?? 0}`}
+      fill={sheet.tab === "ai"}
+      keyboard={typing}
+      tabs={showsTabs(sheet.tabs) && <SheetTabs tabs={sheet.tabs} current={sheet.tab} placeCount={sheet.places.length} onSelect={sheet.selectTab} />}
     >
       {sheet.tab === "plan" ? (
         <PlanSheet size={sheet.size} onSize={sheet.setSize} />
+      ) : sheet.tab === "ai" ? (
+        <AiSheet compact={typing?.compact ?? false} />
       ) : (
         <PlaceSheet places={sheet.places} onClose={onClosePlace} />
       )}
@@ -74,8 +82,10 @@ function SheetTabs({
         >
           {TAB_LABEL[tab]}
           {tab === "places" && ` (${placeCount})`}
+          {tab === "ai" && <MicOnMark />}
         </button>
       ))}
+      {current === "ai" && <CloseAiSheetButton />}
     </div>
   );
 }

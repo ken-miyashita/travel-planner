@@ -9,9 +9,9 @@ import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
 // AI との会話の中身。部品の呼び名は docs/ui-components.md の「AI パネル」に合わせる。
-// 枠と並べ方は持たない（パソコンは map-desktop/ai-panel.tsx）。会話の処理は chat.tsx。
+// 枠と並べ方は持たない（パソコンは map-desktop/ai-panel.tsx、スマホは map-phone/ai-sheet.tsx）。会話の処理は chat.tsx。
 
-// AI チャットボタン: 会話の画面を開く・閉じる
+// AI チャットボタン: 会話の画面を開く・閉じる。スマホでは、開いている間は出さない（AI シートに、タブと閉じるボタンがある）
 export function AiChatButton() {
   const { open, toggleOpen } = useChat();
   return (
@@ -19,7 +19,7 @@ export function AiChatButton() {
       type="button"
       onClick={toggleOpen}
       aria-expanded={open}
-      className="fixed top-4 right-4 z-40 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg"
+      className={`fixed top-4 right-4 z-40 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg${open ? " narrow:hidden" : ""}`}
     >
       AI チャット
     </button>
@@ -36,7 +36,7 @@ export function MicButton() {
       aria-pressed={voiceOn}
       aria-label={voiceOn ? "マイク オン" : "マイク オフ"}
       title={voiceOn ? "マイク オン" : "マイク オフ"}
-      className={`relative flex h-7 w-7 items-center justify-center rounded-full ${
+      className={`relative flex h-7 w-7 narrow:h-11 narrow:w-11 narrow:flex-none items-center justify-center rounded-full ${
         voiceOn
           ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
           : "text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
@@ -62,7 +62,7 @@ export function SpeakerButton() {
       aria-pressed={speakerOn}
       aria-label={speakerOn ? "スピーカー オン" : "スピーカー オフ"}
       title={speakerOn ? "スピーカー オン" : "スピーカー オフ"}
-      className={`flex h-7 w-7 items-center justify-center rounded-full ${
+      className={`flex h-7 w-7 narrow:h-11 narrow:w-11 narrow:flex-none items-center justify-center rounded-full ${
         speakerOn
           ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
           : "text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
@@ -85,7 +85,7 @@ export function ResetChatButton() {
       onClick={reset}
       aria-label="最初から"
       title="最初から"
-      className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      className="flex h-7 w-7 narrow:h-11 narrow:w-11 narrow:flex-none items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M3 12a9 9 0 1 0 3-6.7" />
@@ -99,19 +99,19 @@ export function ResetChatButton() {
 export function TopicBar() {
   const { selectedIds: places, toggle } = useSelectedPlaces();
   return (
-    <div className="border-b border-zinc-200 px-4 py-2 text-xs dark:border-zinc-800">
+    <div className="border-b border-zinc-200 px-4 py-2 text-xs narrow:min-w-0 narrow:flex-1 narrow:overflow-x-auto narrow:border-b-0 narrow:py-1 dark:border-zinc-800">
       {places.length === 0 ? (
         <p className="text-zinc-500">地図のピンを押して選ぶと、その場所を話題にできます</p>
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-zinc-500">話題:</span>
+        <div className="flex flex-wrap items-center gap-1.5 narrow:flex-nowrap">
+          <span className="flex-none text-zinc-500">話題:</span>
           {places.map((place) => (
             <button
               key={place}
               type="button"
               onClick={() => toggle(place)}
               title="話題から外す"
-              className="rounded-full bg-red-50 px-2 py-0.5 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300"
+              className="narrow:min-h-9 narrow:flex-none narrow:px-3 rounded-full bg-red-50 px-2 py-0.5 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300"
             >
               {place} ×
             </button>
@@ -133,16 +133,37 @@ export function ChatLog() {
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [messages, turn, status, error, heard]);
 
+  // 会話の終わりを見ているときに、欄の高さが変わっても（スマホのシートの大きさやキーボード）、終わりを見せたままにする
+  const logRef = useRef<HTMLDivElement>(null);
+  const atEndRef = useRef(true);
+  const heightRef = useRef(0);
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      heightRef.current = el.clientHeight;
+      if (atEndRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // カードを選べるのは、一番新しい返答のものだけ。返答の途中や、そのあとで旅行を閉じた・変えたときは選べない
   const pickableIndex = turn !== null || notes.some((n) => n.at === messages.length) ? -1 : messages.length - 1;
 
   return (
     <div
+      ref={logRef}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        if (el.clientHeight !== heightRef.current) return; // 高さが変わっている途中。上の ResizeObserver が合わせる
+        atEndRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      }}
       // カード・比較表・旅行一覧の、どのボタンでも同じように知らせる
       onClickCapture={(e) => {
         if (e.target instanceof Element && e.target.closest("button")) silence();
       }}
-      className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed"
+      className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 text-sm leading-relaxed"
     >
       <SampleConversation />
       {messages.length === 0 && notes.length === 0 && !turn && !heard && !sample && (
@@ -153,7 +174,7 @@ export function ChatLog() {
         </p>
       )}
       {!voiceSupported && (
-        <p className="text-xs text-zinc-500">このブラウザでは声のやり取りを使えません。パソコンの Chrome で開いてください。</p>
+        <p className="text-xs text-zinc-500">このブラウザでは声のやり取りを使えません。Chrome で開いてください。</p>
       )}
       {messages.map((m, i) => (
         <Fragment key={i}>
@@ -218,13 +239,13 @@ export function ChatInput() {
         onKeyDown={onKeyDown}
         rows={2}
         placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
-        className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-700"
+        className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm narrow:min-w-0 narrow:text-base dark:border-zinc-700"
       />
       {turn ? (
         <button
           type="button"
           onClick={interrupt}
-          className="self-end rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
+          className="narrow:min-h-11 self-end rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
         >
           止める
         </button>
@@ -232,7 +253,7 @@ export function ChatInput() {
         <button
           type="submit"
           disabled={!input.trim()}
-          className="self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
+          className="narrow:min-h-11 self-end rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background disabled:opacity-40"
         >
           送信
         </button>

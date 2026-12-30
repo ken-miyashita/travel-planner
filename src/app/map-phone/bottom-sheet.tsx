@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from "react";
-import { nextSize, snapSize, type SheetHeights, type SheetSize } from "@/lib/map-sheet";
+import { nextSize, snapSize, type KeyboardArea, type SheetHeights, type SheetSize } from "@/lib/map-sheet";
 
 // 下のシート（docs/ui-components.md）: 画面の下から引き出す枠。小・中・大の大きさを持つ。何を入れるかは知らない。
 export function BottomSheet({
@@ -14,6 +14,8 @@ export function BottomSheet({
   onContentHeight,
   scrollKey,
   tabs,
+  fill = false,
+  keyboard = null,
   children,
 }: {
   label: string;
@@ -25,6 +27,8 @@ export function BottomSheet({
   onContentHeight: (height: number) => void;
   scrollKey: string; // 変わったら、中身を上から見せる
   tabs: ReactNode;
+  fill?: boolean; // 中身が、シートの高さいっぱいに自分で並び、スクロールも自分でする
+  keyboard?: KeyboardArea | null; // キーボードが出ているとき: その上の、見えている範囲いっぱいに広げる
   children: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -49,18 +53,24 @@ export function BottomSheet({
   return (
     <section
       aria-label={label}
-      className={`absolute inset-x-0 bottom-0 z-10 flex flex-col overflow-hidden rounded-t-2xl bg-white text-sm text-zinc-900 shadow-[0_-3px_14px_rgba(0,0,0,0.25)] dark:bg-zinc-950 dark:text-zinc-100 ${
-        dragHeight === null ? "transition-[height] duration-200 motion-reduce:transition-none" : ""
+      className={`absolute inset-x-0 flex flex-col overflow-hidden bg-white text-sm text-zinc-900 shadow-[0_-3px_14px_rgba(0,0,0,0.25)] dark:bg-zinc-950 dark:text-zinc-100 ${
+        keyboard ? "z-50" : "bottom-0 z-10 rounded-t-2xl"
+      } ${
+        dragHeight === null && !keyboard ? "transition-[height] duration-200 motion-reduce:transition-none" : ""
       }`}
-      style={{ height: dragHeight ?? heights[size] }}
+      style={keyboard ? { bottom: keyboard.bottom, height: keyboard.height } : { height: dragHeight ?? heights[size] }}
     >
-      <SheetHandle size={size} heights={heights} dragHeight={dragHeight} onSize={onSize} onDrag={onDrag} />
-      {tabs}
-      <div ref={scrollRef} className={`min-h-0 flex-1 overscroll-contain ${size === "small" ? "overflow-hidden" : "overflow-y-auto"}`}>
-        <div ref={contentRef} className="px-4 pb-4">
-          {children}
+      {!keyboard && <SheetHandle size={size} heights={heights} dragHeight={dragHeight} onSize={onSize} onDrag={onDrag} />}
+      {!keyboard?.compact && tabs}
+      {fill ? (
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      ) : (
+        <div ref={scrollRef} className={`min-h-0 flex-1 overscroll-contain ${size === "small" ? "overflow-hidden" : "overflow-y-auto"}`}>
+          <div ref={contentRef} className="px-4 pb-4">
+            {children}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
