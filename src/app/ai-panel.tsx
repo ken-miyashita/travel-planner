@@ -5,7 +5,7 @@ import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
-import { isLikelyEcho } from "@/lib/voice/echo";
+import { isLikelyEcho, shouldWaitForMore } from "@/lib/voice/echo";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
@@ -361,7 +361,9 @@ export function AiPanel() {
     const trimmed = text.trim();
     if (trimmed && isEcho(trimmed)) return;
     if (trimmed) {
-      bargeIn();
+      // 読み上げ中の短い聞き取りは、AI の声の聞き違いかもしれないので、続きが届くまで止めない
+      const speaking = speakerRef.current?.isSpeaking(ECHO_GRACE_MS) === true;
+      if (!(speaking && shouldWaitForMore(trimmed, lastSpokenRef.current))) bargeIn();
       window.clearTimeout(endTimerRef.current); // まだ話している
     }
     interimRef.current = trimmed;
