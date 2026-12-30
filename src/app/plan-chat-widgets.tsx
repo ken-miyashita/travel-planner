@@ -14,6 +14,7 @@ import {
   type Trip,
 } from "@/lib/plan";
 import type { ChatWidget } from "@/lib/plan-events";
+import { pickLodgingText, pickTransportText } from "@/lib/pick-text";
 import { SAMPLE_TRANSPORT_OPTIONS } from "@/lib/plan-sample";
 import { MessageBubble } from "./message-bubble";
 import { TripStatusBadge } from "./plan-card";
@@ -21,22 +22,43 @@ import { usePlans } from "./plans";
 
 // 会話欄に出す、プラン作りの部品（docs/ui-components.md）: 交通案カード・比較表・旅行一覧。
 
-// 交通案カード: AI が出す交通手段の案 1 つ
-export function TransportOptionCard({ option, mark, chosen }: { option: TransportOption; mark: string; chosen: boolean }) {
-  return (
-    <div className={`rounded-lg px-3 py-2 ${chosen ? "border-2 border-zinc-900 dark:border-zinc-100" : "border border-zinc-300 dark:border-zinc-700"}`}>
-      <div className="font-semibold">
+const PICK_LABEL = "flex-none text-xs font-medium text-blue-700 dark:text-blue-300";
+
+// 交通案カード: AI が出す交通手段の案 1 つ。onPick があれば、カード全体を押して選べる
+export function TransportOptionCard({
+  option,
+  mark,
+  chosen,
+  onPick,
+}: {
+  option: TransportOption;
+  mark: string;
+  chosen: boolean;
+  onPick?: () => void;
+}) {
+  const body = (
+    <span className="min-w-0">
+      <span className="block font-semibold">
         {mark} {option.label}
-      </div>
-      <div className="text-xs text-zinc-600 dark:text-zinc-400">
+      </span>
+      <span className="block text-xs text-zinc-600 dark:text-zinc-400">
         {formatDuration(option.minutes)} ・ {formatYen(option.yen)}（目安）
-      </div>
-    </div>
+      </span>
+    </span>
+  );
+  const box = `rounded-lg px-3 py-2 ${chosen ? "border-2 border-zinc-900 dark:border-zinc-100" : "border border-zinc-300 dark:border-zinc-700"}`;
+  if (!onPick) return <div className={box}>{body}</div>;
+  return (
+    <button type="button" onClick={onPick} className={`flex w-full items-center justify-between gap-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900 ${box}`}>
+      {body}
+      <span className={PICK_LABEL}>これにする</span>
+    </button>
   );
 }
 
-// 宿の候補カード: 泊まる地域のまわりの宿 1 つ。番号は、地図の宿の候補マークと同じ
-export function LodgingOptionCard({ option, mark }: { option: LodgingOption; mark: number }) {
+// 宿の候補カード: 泊まる地域のまわりの宿 1 つ。番号は、地図の宿の候補マークと同じ。
+// 中に Google マップへのリンクがあるので、カード全体ではなくボタンで選ぶ
+export function LodgingOptionCard({ option, mark, onPick }: { option: LodgingOption; mark: number; onPick?: () => void }) {
   return (
     <div className="flex items-start gap-2 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700">
       <span className="flex h-5 w-5 flex-none items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">{mark}</span>
@@ -49,6 +71,11 @@ export function LodgingOptionCard({ option, mark }: { option: LodgingOption; mar
           </a>
         </div>
       </div>
+      {onPick && (
+        <button type="button" onClick={onPick} className={`ml-auto self-center rounded-full px-2 py-1 hover:bg-blue-50 dark:hover:bg-blue-950 ${PICK_LABEL}`}>
+          この宿にする
+        </button>
+      )}
     </div>
   );
 }
@@ -166,15 +193,25 @@ export function TripList({
 
 // AI の返答に付いてきた部品を、会話欄に出す（交通案カード・比較表・旅行一覧）。
 // 比較表と旅行一覧は id だけを持ち、中身は PlansProvider の最新の旅行とプランから引く（あとで直したら、表も変わる）
-export function ChatWidgetView({ widget }: { widget: ChatWidget }) {
+// onPick は、カードを選んだときに AI に送る言葉を受け取る。もう選べないカード（前の返答のもの）では渡さない
+export function ChatWidgetView({ widget, onPick }: { widget: ChatWidget; onPick?: (text: string) => void }) {
   const { trips, plans, shownTrip, shownPlan, showPlan, showTrip } = usePlans();
   switch (widget.kind) {
     case "transport_options":
       return (
         <div className="space-y-1.5">
-          {widget.options.map((o, i) => (
-            <TransportOptionCard key={o.id} option={o} mark={String.fromCharCode(65 + i)} chosen={false} />
-          ))}
+          {widget.options.map((o, i) => {
+            const mark = String.fromCharCode(65 + i);
+            return (
+              <TransportOptionCard
+                key={o.id}
+                option={o}
+                mark={mark}
+                chosen={false}
+                onPick={onPick && (() => onPick(pickTransportText(o, mark)))}
+              />
+            );
+          })}
         </div>
       );
     case "comparison": {
@@ -194,7 +231,7 @@ export function ChatWidgetView({ widget }: { widget: ChatWidget }) {
             {widget.day} 日目の宿の候補（{widget.area}のまわり）
           </p>
           {widget.options.map((o, i) => (
-            <LodgingOptionCard key={o.placeId} option={o} mark={i + 1} />
+            <LodgingOptionCard key={o.placeId} option={o} mark={i + 1} onPick={onPick && (() => onPick(pickLodgingText(o, i + 1, widget.day)))} />
           ))}
         </div>
       );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import {
   PLAN_STATUS_LABEL,
   TRANSPORT_MODE_LABEL,
@@ -17,6 +17,7 @@ import {
   type TripStatus,
 } from "@/lib/plan";
 import { dayColor, isStraightFallback } from "@/lib/plan-route";
+import { setPlanStatusAction } from "./plan-actions";
 import { usePlans } from "./plans";
 
 // プランカード: 地図画面の左の列の一番上に、開いている旅行と、地図に出しているプランを 1 枚で出す
@@ -128,7 +129,7 @@ function TripBody({ trip }: { trip: Trip }) {
         {open && <PlanDetail plan={plan} />}
       </div>
 
-      <div className="mt-2 flex flex-none items-center justify-between gap-2 border-t border-zinc-200 pt-2 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+      <div className="mt-2 flex flex-none flex-wrap items-center justify-between gap-x-2 border-t border-zinc-200 pt-2 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
         <span>
           移動 {formatDuration(totals.minutes)} ・ {formatYen(totals.yen)}（目安）
         </span>
@@ -140,8 +141,50 @@ function TripBody({ trip }: { trip: Trip }) {
         >
           {open ? "たたむ" : "詳しく"}
         </button>
+        <PlanStatusButton key={plan.id} plan={plan} />
       </div>
     </>
+  );
+}
+
+// 「決定にする」「検討中に戻す」。AI を通さずに保存する。決定にすると、同じ旅行のほかのプランは検討中に戻る
+function PlanStatusButton({ plan }: { plan: Plan }) {
+  const { sample, plans, showPlan, applyEvent } = usePlans();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const next: PlanStatus = plan.status === "decided" ? "draft" : "decided";
+
+  const change = () => {
+    setError(null);
+    showPlan(plan.id); // 決定したプランが変わっても、いま見ているプランを出したままにする
+    if (sample) {
+      const own = plans.filter((p) => p.tripId === plan.tripId);
+      applyEvent({ type: "trips", trips: [], plans: own.map((p) => ({ ...p, status: p.id === plan.id ? next : "draft" })) });
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const result = await setPlanStatusAction(plan.id, next);
+        if ("error" in result) setError(result.error);
+        else applyEvent({ type: "trips", trips: [result.trip], plans: result.plans });
+      } catch {
+        setError("保存できませんでした。少し待ってからもう一度押してください");
+      }
+    });
+  };
+
+  return (
+    <div className="w-full">
+      <button
+        type="button"
+        onClick={change}
+        disabled={pending}
+        className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1 font-medium text-zinc-900 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-900"
+      >
+        {pending ? "保存中…" : next === "decided" ? "決定にする" : "検討中に戻す"}
+      </button>
+      {error && <p className="mt-1 text-red-600 dark:text-red-400">{error}</p>}
+    </div>
   );
 }
 
