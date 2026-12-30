@@ -18,6 +18,7 @@
 | 左の列 | （`COLUMN_*`。`saved-pages-map.tsx`） | 画面の左の縦の列。上にプランカード、その下にポップアップ列を並べる |
 | プランカード | `PlanCard`（`src/app/plan-card.tsx`） | 左の列の一番上に出す、開いている旅行と、地図に出しているプランを 1 枚にまとめたもの。旅行とプランの名前・状態・日ごとの要約・合計を出す。下書きや、プランがまだない旅行でも出す |
 | 旅行を閉じるボタン | （`PlanCard` の `CardHeader` の中） | プランカードの右上の X。開いている旅行を閉じる |
+| 決定ボタン | `PlanStatusButton`（`src/app/plan-card.tsx`） | プランカードの下の「決定にする」「検討中に戻す」。AI を通さずに保存する |
 | プラン切り替え | （`PlanCard` の中の `select`） | プランカードの上部のドロップダウンメニュー。同じ旅行のプランを切り替える |
 | プラン詳細 | `PlanDetail` | プランカードの「詳しく」で開き、「たたむ」で閉じる、プランの中身。カードの中でスクロールする。経路が見つからず直線で描いている区間には「線は直線」と出す |
 | AI チャットボタン | （`AiPanel` の中） | 右上の「AI チャット」ボタン。押すと AI パネルが開く・閉じる |
@@ -36,10 +37,10 @@
 | 最初の言葉 | `newTripGreeting`（`src/lib/chat-notes.ts`） | 「新規の旅行」を押したときに、AI パネルが話しかける決まった文 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
 | 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧・宿の候補カードのどれか |
-| 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案 |
+| 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案。一番新しい返答のものは、押すと選べる |
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |
 | 旅行一覧 | `TripList` | 会話欄に出す、保存した旅行の一覧 |
-| 宿の候補カード | `LodgingOptionCard`（`src/app/plan-chat-widgets.tsx`。データは `LodgingOption`） | 会話欄に出す、泊まる地域のまわりの宿の候補 1 つ。番号・名前・評価・Google マップへのリンク。番号は地図の宿の候補マークと同じ |
+| 宿の候補カード | `LodgingOptionCard`（`src/app/plan-chat-widgets.tsx`。データは `LodgingOption`） | 会話欄に出す、泊まる地域のまわりの宿の候補 1 つ。番号・名前・評価・Google マップへのリンク。番号は地図の宿の候補マークと同じ。一番新しい返答のものには「この宿にする」が付く |
 | 入力欄 | `ChatInput` | 一番下の、文字を打って送る欄 |
 
 ## 地図の上のプランの表示

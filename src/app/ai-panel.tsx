@@ -35,7 +35,7 @@ import { useSelectedPlaces } from "./selected-places";
 // 会話欄の部品（交通案カード・比較表・旅行一覧）は、その回の AI の返答に付けて、返答のすぐ下に出す。
 
 type Status = "idle" | "waiting" | "tool" | "planning_tool";
-type Source = "voice" | "text";
+type Source = "voice" | "text" | "card"; // card は、会話欄のカードを押して選んだとき
 
 // 進行中の 1 往復
 type Turn = {
@@ -48,6 +48,7 @@ type Turn = {
   calls: ToolCallRecord[]; // この回に AI が調べた記録（返答の最後に届く）
   widgets: ChatWidget[]; // この回の返答に付ける、会話欄の部品
   uiChanges: number; // 話しかけたときの getUiChanges()。変わっていたら、画面で別の旅行に変えている
+  silent: boolean; // 会話欄のボタンを押したので、残りの返答は読み上げない
   forget: boolean; // この返答の間に旅行を閉じた。終わったら、ここまでの会話を AI に送らないようにする
 };
 
@@ -171,6 +172,27 @@ export function AiPanel() {
     lastSpokenRef.current += text;
   }
 
+  // 読み上げた文の記録を、新しい返答のために始め直す。読み上げを止めた直後にも、マイクが拾った読み上げ声の
+  // 文字起こしが届くので、いままで読んでいた文は残しておく（人の声と間違えて、次の返答を止めないように）
+  function startSpokenRecord() {
+    if (!speakerRef.current?.isSpeaking(ECHO_GRACE_MS)) lastSpokenRef.current = "";
+  }
+
+  // 会話欄のボタンを押したら、読み上げをその場で止める。返答の途中なら、文字は続けて出し、残りは読み上げない
+  function silence() {
+    speakerRef.current?.cancel();
+    clearHighlights();
+    if (turnRef.current) turnRef.current.silent = true;
+  }
+
+  // 聞き取ったが、まだ送っていない言葉を捨てる
+  function dropHeard() {
+    window.clearTimeout(endTimerRef.current);
+    utteranceRef.current = "";
+    interimRef.current = "";
+    setHeard("");
+  }
+
   // 進行中の返答を止める。届いた分の返答は会話に残し、何も届いていなければ話しかけを次に持ち越す
   function interrupt() {
     speakerRef.current?.cancel();
@@ -184,7 +206,7 @@ export function AiPanel() {
       commit([...messagesRef.current, { role: "user", content: t.user }, withWidgets({ role: "assistant", content: partial || WIDGETS_ONLY_REPLY }, t.widgets)]);
     } else if (t.source === "voice") {
       carryRef.current = t.user;
-    } else {
+    } else if (t.source === "text") {
       setInput(t.user);
     }
     if (t.forget) forgetConversation();
@@ -199,7 +221,9 @@ export function AiPanel() {
   }
 
   async function send(text: string, source: Source) {
-    if (turnRef.current) interrupt();
+    interrupt(); // 返答が出終わっていても、読み上げは続いていることがある
+    if (source !== "voice") dropHeard();
+    if (source === "card") carryRef.current = ""; // 押した内容だけを送る
     const content = [carryRef.current, text.trim()].filter(Boolean).join(" ").slice(0, MAX_MESSAGE_LENGTH);
     carryRef.current = "";
     if (!content) return;
@@ -214,10 +238,11 @@ export function AiPanel() {
       calls: [],
       widgets: [],
       uiChanges: getUiChanges(),
+      silent: false,
       forget: false,
     };
     turnRef.current = t;
-    lastSpokenRef.current = "";
+    startSpokenRecord();
     setTurn({ user: content, reply: "", widgets: [] });
     setError(null);
     setStatus("waiting");
@@ -245,7 +270,7 @@ export function AiPanel() {
           setStatus("idle");
           const { sentences, rest } = takeSentences(t.sentenceBuffer + event.text);
           t.sentenceBuffer = rest;
-          sentences.forEach(speak);
+          if (!t.silent) sentences.forEach(speak);
         } else if (isPlanEvent(event)) {
           if (event.type === "widget") {
             t.widgets = [...t.widgets, event.widget];
@@ -255,7 +280,7 @@ export function AiPanel() {
           applyEvent(event);
         } else if (event.type === "tool") {
           setStatus(PLANNING_TOOL_NAMES.has(event.name) ? "planning_tool" : "tool");
-          if (!t.answer.trim() && !t.toldTool) {
+          if (!t.answer.trim() && !t.toldTool && !t.silent) {
             t.toldTool = true;
             speak("調べています。");
           }
@@ -276,7 +301,7 @@ export function AiPanel() {
     if (turnRef.current !== t) return;
 
     turnRef.current = null;
-    if (t.sentenceBuffer.trim()) speak(t.sentenceBuffer.trim());
+    if (t.sentenceBuffer.trim() && !t.silent) speak(t.sentenceBuffer.trim());
     const answer = t.answer.trim() || (t.widgets.length > 0 ? WIDGETS_ONLY_REPLY : "");
     if (answer) {
       // 調べた記録は答えと一緒に持っておく。次に話しかけるとき、AI は前に自分が調べたことが分かる
@@ -414,7 +439,7 @@ export function AiPanel() {
     const text = greetingRef.current;
     if (!text) return;
     greetingRef.current = "";
-    lastSpokenRef.current = "";
+    startSpokenRecord();
     speak(text);
   });
   useEffect(() => {
@@ -460,6 +485,8 @@ export function AiPanel() {
   }
 
   const busy = turn !== null;
+  // カードを選べるのは、一番新しい返答のものだけ。返答の途中や、そのあとで旅行を閉じた・変えたときは選べない
+  const pickableIndex = busy || notes.some((n) => n.at === messages.length) ? -1 : messages.length - 1;
 
   return (
     <>
@@ -543,7 +570,7 @@ export function AiPanel() {
 
           <TopicBar places={selectedPlaces} onRemove={toggleSelected} />
 
-          <ChatLog>
+          <ChatLog onPressButton={silence}>
             <SampleConversation />
             {messages.length === 0 && notes.length === 0 && !turn && !heard && !sample && (
               <p className="text-zinc-500">
@@ -559,7 +586,9 @@ export function AiPanel() {
               <Fragment key={i}>
                 <ChatNotes notes={notes} at={i} />
                 <MessageBubble role={m.role} text={m.content} />
-                {m.widgets?.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
+                {m.widgets?.map((w, j) => (
+                  <ChatWidgetView key={j} widget={w} onPick={i === pickableIndex ? (text) => void send(text, "card") : undefined} />
+                ))}
               </Fragment>
             ))}
             <ChatNotes notes={notes} at={messages.length} />
@@ -642,8 +671,18 @@ function ChatDivider({ text }: { text: string }) {
 }
 
 // 会話欄: AI との会話が流れる欄
-function ChatLog({ children }: { children: ReactNode }) {
-  return <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed">{children}</div>;
+function ChatLog({ children, onPressButton }: { children: ReactNode; onPressButton: () => void }) {
+  return (
+    <div
+      // カード・比較表・旅行一覧の、どのボタンでも同じように知らせる
+      onClickCapture={(e) => {
+        if (e.target instanceof Element && e.target.closest("button")) onPressButton();
+      }}
+      className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4 text-sm leading-relaxed"
+    >
+      {children}
+    </div>
+  );
 }
 
 // 入力欄: 文字を打って送る。AI が答えている間は「止める」
