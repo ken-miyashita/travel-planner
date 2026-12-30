@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/chat-notes";
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
@@ -74,7 +75,7 @@ export function AiPanel() {
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
   const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
-  const { sample, applyEvent, openTrip, shownPlan, closedCount, uiChanges, getUiChanges } = usePlans();
+  const { sample, applyEvent, openTrip, shownTrip, shownPlan, closedCount, newTripCount, uiChanges, getUiChanges } = usePlans();
   const {
     selectedIds: selectedPlaces,
     toggle: toggleSelected,
@@ -95,8 +96,8 @@ export function AiPanel() {
 
   const messagesRef = useRef<ChatMessage[]>([]);
   // ここより前の会話は、画面には残すが、AI には送らない。旅行を閉じたら、AI がその旅行の話を覚えていないようにする
-  const [memoryStart, setMemoryStart] = useState(0);
   const memoryStartRef = useRef(0);
+  const [notes, setNotes] = useState<ChatNote[]>([]); // 区切りと、「新規の旅行」の最初の言葉
   const turnRef = useRef<Turn | null>(null);
   const carryRef = useRef(""); // 割り込みで返答がなかった話しかけ。次の話しかけとつなげて送る
   const utteranceRef = useRef(""); // 確定したが、まだ送っていない文字起こし
@@ -120,9 +121,15 @@ export function AiPanel() {
     setMessages(next);
   }
 
-  function startMemoryAt(index: number) {
-    memoryStartRef.current = index;
-    setMemoryStart(index);
+  // 会話欄の、いまの終わりに出す
+  function addNote(kind: ChatNote["kind"], text: string) {
+    const at = messagesRef.current.length;
+    setNotes((prev) => addChatNote(prev, { at, kind, text }));
+  }
+
+  function forgetConversation() {
+    memoryStartRef.current = messagesRef.current.length;
+    addNote("closed", CLOSED_TEXT);
   }
 
   function publishHighlights() {
@@ -180,7 +187,7 @@ export function AiPanel() {
     } else {
       setInput(t.user);
     }
-    if (t.forget) startMemoryAt(messagesRef.current.length);
+    if (t.forget) forgetConversation();
     setTurn(null);
     setStatus("idle");
   }
@@ -280,13 +287,16 @@ export function AiPanel() {
       // 返答がなかったときは、送った言葉を入力欄に戻す（会話は user と assistant が交互でないといけない）
       setInput(content);
     }
-    if (t.forget) startMemoryAt(messagesRef.current.length);
+    if (t.forget) forgetConversation();
     setTurn(null);
     setStatus("idle");
   }
 
   const seenUiChangesRef = useRef(uiChanges);
-  const onUiChange = useEffectEvent(() => stopForUiChange());
+  const onUiChange = useEffectEvent(() => {
+    stopForUiChange();
+    if (shownTrip) addNote("opened", `${shownTrip.name}を開きました`);
+  });
   useEffect(() => {
     if (seenUiChangesRef.current === uiChanges) return;
     seenUiChangesRef.current = uiChanges;
@@ -298,7 +308,7 @@ export function AiPanel() {
   const seenClosedRef = useRef(closedCount);
   const onClosed = useEffectEvent(() => {
     if (turnRef.current) turnRef.current.forget = true;
-    else startMemoryAt(messagesRef.current.length);
+    else forgetConversation();
   });
   useEffect(() => {
     if (seenClosedRef.current === closedCount) return;
@@ -391,6 +401,30 @@ export function AiPanel() {
     };
   }, [open, voiceOn, voiceSupported]);
 
+  // メニューの「新規の旅行」: AI パネルを開いて、最初の言葉を出す。決まった文なので、AI は呼ばない。
+  // 読み上げは、パネルが開いてスピーカーの用意ができてから（上のスピーカーの用意のあとに動くよう、この順に置く）
+  const seenNewTripRef = useRef(newTripCount);
+  const greetingRef = useRef("");
+  const onNewTrip = useEffectEvent(() => {
+    greetingRef.current = newTripGreeting(selectedPlaces);
+    addNote("greeting", greetingRef.current);
+    setOpen(true);
+  });
+  const speakGreeting = useEffectEvent(() => {
+    const text = greetingRef.current;
+    if (!text) return;
+    greetingRef.current = "";
+    lastSpokenRef.current = "";
+    speak(text);
+  });
+  useEffect(() => {
+    if (seenNewTripRef.current !== newTripCount) {
+      seenNewTripRef.current = newTripCount;
+      onNewTrip();
+    }
+    if (open) speakGreeting();
+  }, [newTripCount, open]);
+
   // ---- 画面の操作 ----
 
   function toggleOpen() {
@@ -419,7 +453,8 @@ export function AiPanel() {
     interrupt();
     carryRef.current = "";
     commit([]);
-    startMemoryAt(0);
+    memoryStartRef.current = 0;
+    setNotes([]);
     setError(null);
     setInput("");
   }
@@ -510,7 +545,7 @@ export function AiPanel() {
 
           <ChatLog>
             <SampleConversation />
-            {messages.length === 0 && !turn && !heard && !sample && (
+            {messages.length === 0 && notes.length === 0 && !turn && !heard && !sample && (
               <p className="text-zinc-500">
                 {selectedPlaces.length > 0
                   ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
@@ -522,12 +557,12 @@ export function AiPanel() {
             )}
             {messages.map((m, i) => (
               <Fragment key={i}>
-                {i > 0 && i === memoryStart && <ClosedDivider />}
+                <ChatNotes notes={notes} at={i} />
                 <MessageBubble role={m.role} text={m.content} />
                 {m.widgets?.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
               </Fragment>
             ))}
-            {memoryStart > 0 && memoryStart === messages.length && <ClosedDivider />}
+            <ChatNotes notes={notes} at={messages.length} />
             {turn && <MessageBubble role="user" text={turn.user} />}
             {turn?.reply && <MessageBubble role="assistant" text={turn.reply} />}
             {turn?.widgets.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
@@ -595,9 +630,15 @@ function TopicBar({ places, onRemove }: { places: string[]; onRemove: (place: st
   );
 }
 
-// 旅行を閉じたところの区切り。ここより前の会話は、AI は覚えていない
-function ClosedDivider() {
-  return <p className="border-t border-zinc-200 pt-2 text-center text-xs text-zinc-500 dark:border-zinc-800">旅行を閉じました。AI はここより前の会話を覚えていません</p>;
+// 旅行を開いた・閉じたの区切りと、「新規の旅行」の最初の言葉（決まりは lib/chat-notes.ts）
+function ChatNotes({ notes, at }: { notes: ChatNote[]; at: number }) {
+  return notes
+    .filter((n) => n.at === at)
+    .map((n) => (n.kind === "greeting" ? <MessageBubble key={n.kind} role="assistant" text={n.text} /> : <ChatDivider key={n.kind} text={n.text} />));
+}
+
+function ChatDivider({ text }: { text: string }) {
+  return <p className="border-t border-zinc-200 pt-2 text-center text-xs text-zinc-500 dark:border-zinc-800">{text}</p>;
 }
 
 // 会話欄: AI との会話が流れる欄

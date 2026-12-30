@@ -26,7 +26,7 @@ async function TripsSection() {
         {trips.length > 0 && <span className="ml-1 text-base font-normal text-zinc-500">（{trips.length} 件）</span>}
       </h1>
       {trips.length === 0 ? (
-        <p className="text-zinc-500">まだ旅行はありません。AI チャットで「金沢に 2 泊 3 日で旅行したい」のように話すと作れます。</p>
+        <p className="text-zinc-500">まだ旅行はありません。地図の画面のメニューの「新規の旅行」を押すか、AI チャットで「金沢に 2 泊 3 日で旅行したい」のように話すと作れます。</p>
       ) : (
         <TripList trips={trips} plans={plans} />
       )}

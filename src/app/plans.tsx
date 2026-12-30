@@ -27,6 +27,8 @@ type Plans = {
   showTrip: (tripId: string) => void; // 旅行を開く
   openSavedTrip: (trip: Trip, plans: Plan[]) => void; // ほかの画面で読んだ旅行を開く
   closeTrip: () => void;
+  startNewTrip: () => void; // 開いている旅行を閉じて、新しい旅行の下書きを開く（メニューの「新規の旅行」）
+  newTripCount: number; // startNewTrip を呼んだ回数。AI パネルが、増えたら開いて最初の言葉を出す
   removeTrip: (tripId: string) => void; // 旅行一覧画面で消した旅行を外す
   restoreTrip: (saved: { trip: Trip; plans: Plan[] } | null) => boolean; // アプリを読み込んだとき 1 回だけ、URL の旅行を開く。開いたら true
   forgetAll: () => void;
@@ -120,6 +122,12 @@ export function PlansProvider({ children }: { children: ReactNode }) {
     markUiChange();
     applyEvent({ type: "close_trip" });
   }, [markUiChange, applyEvent]);
+  const [newTripCount, setNewTripCount] = useState(0);
+  const startNewTrip = useCallback(() => {
+    closeTrip();
+    applyEvent({ type: "start_draft" });
+    setNewTripCount((n) => n + 1);
+  }, [closeTrip, applyEvent]);
   const removeTrip = useCallback(
     (tripId: string) => {
       if (tripId === currentId) markUiChange();
@@ -155,6 +163,8 @@ export function PlansProvider({ children }: { children: ReactNode }) {
       showTrip,
       openSavedTrip,
       closeTrip,
+      startNewTrip,
+      newTripCount,
       removeTrip,
       restoreTrip,
       forgetAll,
@@ -168,7 +178,7 @@ export function PlansProvider({ children }: { children: ReactNode }) {
       setPlanCardHeight,
     }),
     [
-      trips, plans, open, shownTrip, shownPlan, showPlan, showTrip, openSavedTrip, closeTrip, removeTrip, restoreTrip,
+      trips, plans, open, shownTrip, shownPlan, showPlan, showTrip, openSavedTrip, closeTrip, startNewTrip, newTripCount, removeTrip, restoreTrip,
       forgetAll, getUiChanges, closedCount, uiChanges, sample, applyEvent, candidates, planCardHeight,
     ],
   );

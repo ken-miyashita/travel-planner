@@ -8,7 +8,7 @@
 
 | 呼び名 | コードの名前 | 何か |
 |---|---|---|
-| メニュー | `Menu` | 左上のハンバーガーメニュー。Web ページ登録・Web ページ一覧・旅行一覧・設定 |
+| メニュー | `Menu` | 左上のハンバーガーメニュー。Web ページ登録・Web ページ一覧・新規の旅行・旅行一覧・設定 |
 | 地図 | `SavedPagesMap` | ウインドウいっぱいの地図 |
 | ピン | `PageMarker` | 保存した 1 つの場所を表すピン。押すと選んだ状態（赤）になる |
 | まとめピン | `ClusteredMarkers` | 地図を縮小したとき、近くのピンを件数付きで 1 つにまとめたもの |
@@ -32,7 +32,8 @@
 | パネルの見出し | （`AiPanel` の中） | 一番上の「AI チャット」の見出しと、マイク・スピーカー・最初から のボタン |
 | 話題欄 | `TopicBar` | 地図で選んだ場所（話題）を並べる欄。押すと話題から外す |
 | 会話欄 | `ChatLog` | AI との会話が流れる欄 |
-| 閉じた区切り | `ClosedDivider`（`src/app/ai-panel.tsx`） | 旅行を閉じたところに入る線と説明。AI はここより前の会話を覚えていない |
+| 会話の区切り | `ChatDivider`（`src/app/ai-panel.tsx`。データは `ChatNote`） | 旅行を開いた・閉じたところに入る線と説明。閉じた区切りより前の会話を、AI は覚えていない |
+| 最初の言葉 | `newTripGreeting`（`src/lib/chat-notes.ts`） | 「新規の旅行」を押したときに、AI パネルが話しかける決まった文 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
 | 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧・宿の候補カードのどれか |
 | 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案 |
