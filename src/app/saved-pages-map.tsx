@@ -259,10 +259,10 @@ function startZoomAnim(map: google.maps.Map, bounds: google.maps.LatLngBounds, o
 }
 
 const PULSE_CYCLE_MS = 1000;
-const PULSE_CYCLES = 3;
-const PULSE_MAX_SCALE = 2;
+const PULSE_CYCLES = 5;
+const PULSE_MAX_SCALE = 2.5;
 
-// ズームが終わったあと、クラスターに含まれていたピンを 3 秒間（1 秒周期で 3 周期）、1 倍から 2 倍まで拡大縮小させる。
+// ズームが終わったあと、クラスターに含まれていたピンを 5 秒間（1 秒周期で 5 周期）、1 倍から 2.5 倍まで拡大縮小させる。
 // 選択の状態（色）は変えない。色やクラスではなく Web Animations API で大きさだけ動かすので、
 // ピンの描画や、AI の読み上げで脈打つ動き（.pin-pulse。マーカー本体に付く）と干渉しない。
 // ピンの先は動かさないよう、拡大の中心はピンの下端にする。
