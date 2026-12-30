@@ -2,16 +2,22 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { usePlans } from "./plans";
 
-const ITEMS = [
+const PAGE_ITEMS = [
   { href: "/register", label: "Web ページ登録" },
   { href: "/list", label: "Web ページ一覧" },
+];
+const TRIP_ITEMS = [
   { href: "/trips", label: "旅行一覧" },
   { href: "/settings", label: "設定" },
 ];
 
-// 左上のハンバーガーメニュー。押すと 4 つの項目を縦に出す。
+const ITEM = "px-4 py-2.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800";
+
+// 左上のハンバーガーメニュー。押すと項目を縦に出す。「新規の旅行」だけは画面を移らず、その場で下書きと AI パネルを開く。
 export function Menu() {
+  const { startNewTrip } = usePlans();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -30,6 +36,12 @@ export function Menu() {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  const link = (item: { href: string; label: string }) => (
+    <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className={ITEM}>
+      {item.label}
+    </Link>
+  );
 
   return (
     <div ref={rootRef} className="absolute pointer-events-none top-4 left-4 z-20 flex flex-col items-start gap-2">
@@ -53,16 +65,18 @@ export function Menu() {
           open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
       >
-        {ITEMS.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => setOpen(false)}
-            className="px-4 py-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-          >
-            {item.label}
-          </Link>
-        ))}
+        {PAGE_ITEMS.map(link)}
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            startNewTrip();
+          }}
+          className={ITEM}
+        >
+          新規の旅行
+        </button>
+        {TRIP_ITEMS.map(link)}
       </nav>
     </div>
   );
