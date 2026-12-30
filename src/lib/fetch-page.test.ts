@@ -342,6 +342,21 @@ describe("fetchPage: 取り出し", () => {
     expect(page.imageUrls).toEqual(["https://example.com/photos/wasabi.jpg"]);
   });
 
+  it("width=100 のサムネイルでも、写真の説明（alt）があれば取る。説明のない小さな画像は飛ばす", async () => {
+    fetchMock.mockResolvedValue(
+      html(`<body>
+        <dl><dt>旭岳</dt><dd><img src="/spot/1.jpg" alt="旭岳" width="100" height="100"></dd></dl>
+        <dl><dt>姿見の池</dt><dd><img src="/spot/2.jpg" alt="姿見の池" width="100" height="100"></dd></dl>
+        <img src="/spot/noalt.jpg" width="100" height="100">
+        <img src="/spot/tiny.jpg" alt="小さな印" width="40" height="40">
+      </body>`),
+    );
+
+    const page = await fetchPage("https://example.com/");
+
+    expect(page.imageUrls).toEqual(["https://example.com/spot/1.jpg", "https://example.com/spot/2.jpg"]);
+  });
+
   it("og:image が QR コードやアイコンなら使わない", async () => {
     fetchMock.mockResolvedValue(
       html(`<head><meta property="og:image" content="https://example.com/img/icon_ogp.png"></head><body><p>本文</p></body>`),
