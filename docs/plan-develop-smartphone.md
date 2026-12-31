@@ -2,7 +2,7 @@
 
 スマホで開いたときに、決めたプランと場所を、地図と一緒に見られるようにする。
 
-**状態: 段階 1 は完了（#133・#134）。段階 2 は完了（#135・#136）。段階 3（共有からの保存）を実装し、確認待ち。** 各段階は、始める前に人の承認をもらう。
+**この計画はすべて完了した（2026-12-31）。** 段階 1（#133・#134）・段階 2（#135・#136）・段階 3（#138）を作り終え、本番で動きを確かめた。仕様は `docs/spec.md` の「保存（入り口）」と「スマホの画面」に、部品の名前は `docs/ui-components.md` に移した。
 
 ## 目的
 
@@ -56,8 +56,6 @@
 
 ### ファイル
 
-名前は案。作るときに変わったら、ここも直す。
-
 ```text
 src/lib/map-page.ts            場所の型 MapPage（saved-pages-map.tsx から出す）
 src/lib/map-sheet.ts           シートの高さと、どのタブを出すかの決まり（新規）
@@ -98,124 +96,7 @@ src/app/
 
 ## 画面の部品の名前
 
-段階 1 と 2 が終わったら、この節を `docs/ui-components.md` に移す。それまでは、こちらを作るときの基準にする。
-
-- **共通**: 中身も名前も 1 つで、スマホとパソコンの両方で使う部品。置く場所や大きさは違ってもよい
-- **パソコンだけ**・**スマホだけ**: 配置のための部品。片方の画面にしか出ない
-- 「新」は、これから作るか、今は名前のない部分に付けた名前。印がないものは、今のコードにある名前
-- 絵は [スマホの画面レイアウト案](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH) にある（本人だけが見られる）。黒が共通、紫がスマホだけ、青がパソコンだけ。場所・時間・金額は例で、地図は概略
-
-### 配置の対応
-
-同じ中身を、スマホとパソコンでどの部品に入れるか。
-
-| 中身（共通） | パソコン | スマホ |
-|---|---|---|
-| プラン | プランカード `PlanCard` | プランのシート `PlanSheet` |
-| 場所の説明 | ポップアップ `PopupCard`（ポップアップ列に並べる） | 場所のシート `PlaceSheet` |
-| AI との会話 | AI パネル `AiPanel` | AI シート `AiSheet`（段階 2） |
-| 凡例 | 左の列のすぐ右 | 下のシートのすぐ上 |
-
-### 共通: 地図の上
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| メニュー | `Menu` | 左上のハンバーガーメニュー | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
-| AI チャットボタン | `AiChatButton`（新） | 右上のボタン。AI パネルか AI シートを開く | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
-| 地図 | `SavedPagesMap` | 画面いっぱいの地図 | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
-| ピン | `PageMarker` | 保存した 1 つの場所。選ぶと赤になる | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start)・[場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
-| まとめピン | `ClusteredMarkers` | 近くのピンを件数付きでまとめたもの | [開始](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Start) |
-| 経路 | `PlanRoute` | 1 つのプランの経路の線 | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 出発地点マーク | `OriginMarker` | プランの出発地点のしるし | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 宿マーク | `LodgingMarker` | 泊まる場所のしるし | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 宿の候補マーク | `LodgingCandidateMarker` | 宿の候補カードと同じ番号のしるし | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 凡例 | `RouteLegend` | 経路の色と線の形、電車の線の出典 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-
-### 共通: プランの中身
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| プランの見出し | `PlanHeader`（新。今の `CardHeader`） | 旅行の名前・プラン切り替え・状態・閉じるボタンの行。下書きでも出す | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[詳細](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Detail) |
-| プラン切り替え | `PlanSwitcher`（新） | 同じ旅行のプランを切り替えるドロップダウンメニュー | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| プランの状態の印 | `PlanStatusBadge` | 検討中・決定 | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 旅行を閉じるボタン | `CloseTripButton`（新） | 見出しの右の X | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 日ごとの要約 | `PlanSummary`（新） | 1 日 1 行の予定 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 合計 | `PlanTotals`（新） | 合計の移動時間と費用の目安 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 詳しくボタン・たたむボタン | `PlanDetailToggle`（新） | プラン詳細を開く・閉じる。スマホでは、シートを「大」「中」にする | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan)・[詳細](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Detail) |
-| プラン詳細 | `PlanDetail` | 日ごとの移動の区間・泊まる場所 | [詳細](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Detail) |
-| 決定ボタン | `PlanStatusButton` | 「決定にする」「検討中に戻す」 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-
-### 共通: 場所の中身
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| 場所の説明 | `PlaceInfo`（新。今は `PopupCard` の中） | 地名・保存したページの件数・タグ・概要ページへのリンク | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
-| 場所を閉じるボタン | `ClosePlaceButton`（新） | その場所の選択を外す X | [場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
-
-### 共通: AI との会話の中身
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| マイクボタン | `MicButton`（新） | 聞き取りのオン・オフ | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| スピーカーボタン | `SpeakerButton`（新） | 読み上げのオン・オフ | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 最初からボタン | `ResetChatButton`（新） | 会話を消す。旅行は開いたまま | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 話題欄 | `TopicBar` | 地図で選んだ場所を並べる欄 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 会話欄 | `ChatLog` | 会話が流れる欄 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 会話の区切り | `ChatDivider` | 旅行を開いた・閉じたところの線と説明 | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 最初の言葉 | `newTripGreeting` | 「新規の旅行」を押したときの決まった文。発言として出す | — |
-| 発言 | `MessageBubble` | 1 つ 1 つの発言 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 会話欄の部品 | `ChatWidgetView` | 次の 4 つのどれかを出す入れ物 | — |
-| 交通案カード | `TransportOptionCard` | 交通手段の案 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| 宿の候補カード | `LodgingOptionCard` | 宿の候補 1 つ | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| 比較表 | `PlanComparisonTable` | プランを比べる表。スマホでは横にスクロールする | — |
-| 旅行一覧 | `TripList`（`plan-chat-widgets.tsx`） | 保存した旅行の一覧 | — |
-| 入力欄 | `ChatInput` | 文字を打って送る欄 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-
-### パソコンだけ
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| 左の列 | （`COLUMN_*`） | プランカードとポップアップ列を縦に並べる場所 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| プランカード | `PlanCard` | プランの中身を入れる枠 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| ポップアップ列 | `PopupLayer` | ポップアップを縦に並べる場所 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| ポップアップ | `PopupCard` | 場所の説明を入れる枠 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| 吹き出し線 | `PopupLine`（新。今は `PopupLayer` の中） | ポップアップとピンを結ぶ線 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| 列のスクロールボタン | `ScrollButton` | ポップアップが収まらないときの上下の矢印 | — |
-| ホバー表示 | `HoverTooltip` | ピンにマウスを乗せたときの小さな表示 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| AI パネル | `AiPanel` | AI との会話を入れる、右に開く枠 | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-| 地図の拡大・縮小ボタン | （Google の部品） | スマホでは出さない | [パソコン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Desktop) |
-
-### スマホだけ
-
-「地図のシート」は、どの中身を出すかを決める部品で、見た目は持たない。AI シートとその閉じるボタンは段階 2 で作るので、名前は仮。
-
-| 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|
-| 下のシート | `BottomSheet`（新） | 下から引き出す枠。小・中・大の大きさを持ち、中身は知らない | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan)・[詳細](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Detail) |
-| つまみ | `SheetHandle`（新） | 下のシートの上端。動かすか押すかして大きさを変える | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 地図のシート | `MapSheet`（新） | どのタブを出すかを決め、プランのシート・場所のシート・AI シート（段階 2）を切り替える | — |
-| プランのシート | `PlanSheet`（新） | 下のシートに、プランの中身を入れたもの | [プラン](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Plan) |
-| 場所のシート | `PlaceSheet`（新） | 下のシートに、選んだ場所の説明を並べたもの | [場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place) |
-| シートのタブ | `SheetTabs`（新） | 下のシートの上端で、「プラン」「場所」「AI」（段階 2）を切り替える。中身が 2 つ以上あるときだけ出す | [場所](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Place)・[AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| AI シート | `AiSheet`（新。段階 2） | 下のシートに、AI との会話を入れたもの | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| マイクの印 | `MicOnMark`（新。段階 2） | 「AI」タブの赤い印。マイクがオンの間に出す | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-| AI シートを閉じるボタン | `CloseAiSheetButton`（新。段階 2） | AI シートを閉じて、マイクと読み上げを止める。「AI」タブも消える | [AI](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Phone-Chat) |
-
-### 共通: ほかの画面
-
-配置もスマホとパソコンで同じ。幅に合わせて縮むだけにする。
-
-| 画面 | 呼び名 | コードの名前 | 何か | 絵 |
-|---|---|---|---|---|
-| Web ページ一覧 | タグ付けボタン | `TagPagesButton` | まだタグのないページに、まとめてタグを付ける | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-List) |
-| Web ページ登録・編集 | 登録・編集フォーム | `SavedPageForm` | URL・地名・関連地名・コメントを入れるフォーム | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Edit) |
-| 編集 | タグ欄 | `TagField` | タグを選ぶ欄 | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Edit) |
-| 編集 | 削除ボタン | `DeletePageButton` | ページを削除する | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Edit) |
-| 旅行一覧 | 旅行一覧画面の旅行 | `TripItem`（`trips/trip-list.tsx`） | 旅行 1 つ分 | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Trips) |
-| 旅行一覧 | 旅行の状態の印 | `TripStatusBadge` | 計画中・行った。会話欄の旅行一覧でも使う | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Trips) |
-| 旅行一覧 | 旅行の削除ボタン（削除の確認ダイアログ） | `DeleteTripButton` | 確かめてから旅行を消す | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Trips) |
-| 設定 | 自宅の欄 | `HomeForm` | 自宅を登録する欄 | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Settings) |
-| 設定 | ダイアログボタン | `DialogButton` | パスワード変更とログアウトのダイアログを開く | [絵](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH#artboard-Parts-Settings) |
+`docs/ui-components.md` に移した。できあがった画面の図も、そこにある。場面ごとの画面は [画面の部品と名前](https://claude.ai/artifact/CW7QP5k2YhcVkJZsYobfjH) にもある（本人だけが見られる）。
 
 ## 段階 1: 地図とプラン
 
