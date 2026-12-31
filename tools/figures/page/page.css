@@ -1,0 +1,11 @@
+/* アプリの見た目をそのまま使う。Tailwind は、この図の画面のフォルダしか見ないので、使うクラスを探す所を足す */
+@import "../../../src/app/globals.css";
+@source "../../../src";
+
+/* 何度作っても同じ図になるよう、動きを止める */
+*,
+*::before,
+*::after {
+  animation: none !important;
+  transition: none !important;
+}

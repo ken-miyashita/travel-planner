@@ -10,7 +10,8 @@
     "lint": "eslint",
     "build:extension": "tsc -p extension",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "figures": "node tools/figures/make.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -26,6 +27,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/vite": "4.3.3",
     "@types/chrome": "^0.3.10",
     "@types/node": "^24.19.5",
     "@types/react": "^19",
@@ -34,6 +36,7 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

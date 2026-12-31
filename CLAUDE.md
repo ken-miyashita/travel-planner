@@ -23,6 +23,7 @@
 - `npm run lint`: ESLint
 - `npm test`: テスト（Vitest）。`npm run test:watch` で変更のたびに動かす
 - `npm run build:extension`: Chrome 拡張を `extension/dist/` にビルド（`tsc -p extension`）。Chrome の拡張機能ページで「パッケージ化されていない拡張機能を読み込む」から `extension/` フォルダを選ぶ
+- `npm run figures`: `docs/ui-components.md` の画面の図（`docs/figures/`）を作り直す。画面の部品を足したり、名前や見た目を変えたりしたら動かし、できた図を目で見る。使い方は `tools/figures/README.md`
 
 ## 構成
 
