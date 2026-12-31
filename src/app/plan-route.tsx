@@ -110,9 +110,9 @@ export function RouteLegend({ className }: { className: string }) {
   return (
     <div
       aria-label="経路の凡例"
-      className={`pointer-events-none absolute z-10 space-y-1.5 rounded-lg bg-white/95 px-3 py-2 text-xs text-zinc-900 shadow-md ${className}`}
+      className={`pointer-events-none absolute z-10 space-y-1.5 rounded-lg bg-white/95 px-3 py-2 text-xs text-zinc-900 shadow-md narrow:flex narrow:flex-wrap narrow:items-center narrow:gap-x-2.5 narrow:gap-y-0.5 narrow:space-y-0 narrow:px-2 narrow:py-1 narrow:text-[11px] ${className}`}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 narrow:contents">
         {shownPlan.days.map((_, i) => (
           <span key={i} className="flex items-center gap-1">
             <span aria-hidden className="inline-block h-1 w-6 rounded" style={{ background: dayColor(i) }} />
@@ -120,7 +120,7 @@ export function RouteLegend({ className }: { className: string }) {
           </span>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 narrow:contents">
         <span className="flex items-center gap-1">
           <span aria-hidden className="inline-block w-6 border-t-[3px] border-zinc-600" />車
         </span>
@@ -133,7 +133,7 @@ export function RouteLegend({ className }: { className: string }) {
       </div>
       {usesTransitous(shownPlan) && (
         // Transitous の利用条件: 出典のページと OpenStreetMap の著作権表示へのリンクを見える所に置く
-        <p className="pointer-events-auto text-[10px] text-zinc-500">
+        <p className="pointer-events-auto text-[10px] text-zinc-500 narrow:basis-full narrow:text-[9px] narrow:leading-tight">
           電車の経路:{" "}
           <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer" className="underline">
             Transitous（データの出典）

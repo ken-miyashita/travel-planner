@@ -86,7 +86,7 @@ export function SavedPagesMap({ pages }: { pages: MapPage[] }) {
           <PlanRoute fitRoute={narrow ? fitPhoneRoute : fitDesktopRoute} />
         </Map>
         {/* スマホでは、地図の下端にある Google のロゴと利用規約に重ならないよう、少し上げる */}
-        <RouteLegend className={narrow ? "inset-x-3 bottom-7" : "bottom-8 left-[320px]"} />
+        <RouteLegend className={narrow ? "bottom-7 left-3 max-w-[calc(100%-1.5rem)]" : "bottom-8 left-[320px]"} />
       </div>
       {narrow === true && <MapSheet sheet={sheet} onClosePlace={toggle} />}
       {narrow === false && (
