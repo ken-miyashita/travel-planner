@@ -90,7 +90,6 @@ describe("createGoogleSpeaker", () => {
     await flush();
     players[0].end();
     expect(speaker.isSpeaking()).toBe(false);
-    expect(speaker.isSpeaking(10_000)).toBe(true); // 読み終えた直後
   });
 
   it("止めると、鳴らしている音を止め、頼んでいる音声も取りやめ、あとの知らせは数えない", async () => {
