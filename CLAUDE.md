@@ -38,7 +38,8 @@
 - AI との会話と声の処理は `ChatProvider`（`src/app/chat.tsx`、地図画面の `layout.tsx`）が 1 つだけ持つ。中身の部品は `src/app/chat-content.tsx`、枠は `src/app/map-desktop/ai-panel.tsx`（パソコン）と `src/app/map-phone/ai-sheet.tsx`（スマホ）。地図のように重い部品では、返答の文字が届くたびに描き直さないよう `useChat()` ではなく `useChatOpen()` を使う。枠や中身の部品に会話の状態を持たせない（枠が替わると消え、2 つ置くとマイクも二重に動く）
 - 開いている旅行は `PlansProvider`（`src/app/plans.tsx`、ルートの `layout.tsx`）が 1 つだけ持つ（決まりは `src/lib/plan-state.ts`）。画面の操作は状態を直接変え、AI のツールは出来事（`src/lib/plan-events.ts`）で同じ状態を変える。`/api/chat` には id だけを送り、サーバーが読み直して AI に伝える。URL の `?trip=` は `src/app/open-trip-url.tsx` が合わせる
 - 旅行を閉じたら、AI パネルはそれより前の会話を `/api/chat` に送らない（「閉じた」と伝えるだけでは、AI が旅行の話を続けるため）。会話欄の区切りと「新規の旅行」の最初の言葉は `src/lib/chat-notes.ts` で、画面の中だけで持ち、AI には送らない
-- 読み上げの声をマイクが拾うので、聞き取った言葉が AI の声かを `src/lib/voice/echo.ts` で見分ける。読み上げを止めた直後にも声の残りが届くので、読んでいた文の記録（`src/app/chat.tsx` の `lastSpokenRef`）はすぐには消さない
+- 読み上げの声をマイクが拾わないよう、パソコンの Chrome（135 以降）では、エコーキャンセルをかけたマイクの音（`src/lib/voice/microphone.ts`）を音声認識に渡す（`src/lib/voice/browser.ts`）。渡せない環境（スマホなど）と、渡してもうまく動かないときは、読み上げ中だけ聞き取りを止める。聞き取った文字を読み上げた文と比べて捨てる方法には戻さない（人の言葉まで捨ててしまうため）
+- 読み上げに重なった短い言葉は、音声認識に届いても文字にならないことがあるので、エコーを消したマイクの音の、大きさと声の高さの有無でも人の声に気づく（決まりは `src/lib/voice/voice-activity.ts`）。音だけで止めるのは読み上げだけで、返答は止めない（咳などの間違いで返答を失わないため）。文字が届いたら返答も止める
 - Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`。プランの車の経路の Routes API にも使う）
 - プランの経路の線は、保存するときにサーバーで求める（`src/lib/route-path.ts`）。車は Routes API、電車は Transitous（無料の経路検索。キーはいらない）。求められなければ直線にする。Transitous の利用条件で、`User-Agent` にアプリの名前・版・連絡先を入れ、地図に出典（Transitous と OpenStreetMap）のリンクを出す。利用条件にソースコードの公開（OSI のライセンス）があるので、リポジトリは MIT ライセンス（`LICENSE`）にしている
 - プランの宿の候補は、Places API (New) で探す（`src/lib/lodging-search.ts`、サーバー用のキー）。宿の名前とリンクは AI に書かせず、選んだときにサーバーが ID から読み直す

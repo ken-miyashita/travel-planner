@@ -14,12 +14,17 @@ export type AudioPlayer = {
   // 鳴らし始めたら onStart、最後まで鳴ったら onEnd、鳴らせなかったら onError を呼ぶ
   play(handlers: { onStart: () => void; onEnd: () => void; onError: () => void }): void;
   stop(): void;
+  setVolume?(volume: number): void; // 0〜1
 };
+
+// 人が話し始めたらしいときの音量
+const DUCKED_VOLUME = 0.2;
 
 export type GoogleSpeakerDeps = {
   fetchAudio: (text: string, signal: AbortSignal) => Promise<Blob>;
   createPlayer: (audio: Blob) => AudioPlayer;
   onError?: (error: unknown) => void; // 文を読めなかったことを知らせる
+  onSpeakingChange?: (speaking: boolean) => void; // isSpeaking() が変わったことを知らせる。続きの文があれば、文の間では知らせない
 };
 
 type Item = { text: string; hooks?: Hooks; audio: Promise<Blob> };
@@ -30,15 +35,24 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
   let generation = 0; // cancel() の前に始めた処理の知らせを数えないため
   let current: Item | null = null; // 鳴らしている（または音声を待っている）文
   let player: AudioPlayer | null = null;
-  let lastEndedAt = 0;
+  let ducked = false;
+  let told = false; // 最後に知らせた isSpeaking()
+
+  const isSpeaking = () => current !== null || queue.length > 0;
+
+  function tellSpeaking() {
+    if (told === isSpeaking()) return;
+    told = !told;
+    deps.onSpeakingChange?.(told);
+  }
 
   function finish(gen: number, item: Item) {
     if (gen !== generation) return;
     current = null;
     player = null;
-    lastEndedAt = Date.now();
     item.hooks?.onEnd?.();
     next();
+    tellSpeaking();
   }
 
   function next() {
@@ -53,6 +67,7 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
         if (gen !== generation) return;
         const p = deps.createPlayer(audio);
         player = p;
+        if (ducked) p.setVolume?.(DUCKED_VOLUME);
         p.play({
           onStart: () => {
             if (gen === generation) item.hooks?.onStart?.();
@@ -82,6 +97,7 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
       audio.catch(() => {}); // 鳴らす順が来る前に失敗しても、知らせは next() で受け取る
       queue.push({ text, hooks, audio });
       next();
+      tellSpeaking();
     },
     cancel() {
       generation += 1;
@@ -90,12 +106,15 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
       queue.length = 0;
       player?.stop();
       player = null;
-      if (current) lastEndedAt = Date.now();
       current = null;
+      ducked = false;
+      tellSpeaking();
     },
-    isSpeaking(withinMs = 0) {
-      return current !== null || queue.length > 0 || Date.now() - lastEndedAt < withinMs;
+    setDucked(on) {
+      ducked = on;
+      player?.setVolume?.(on ? DUCKED_VOLUME : 1);
     },
+    isSpeaking,
   };
 }
 
@@ -182,6 +201,9 @@ export function createAudioElementPlayer(audio: Blob): AudioPlayer {
       el.onplaying = el.onended = el.onerror = null;
       el.pause();
       release();
+    },
+    setVolume(volume) {
+      el.volume = volume;
     },
   };
 }

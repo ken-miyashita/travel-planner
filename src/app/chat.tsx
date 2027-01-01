@@ -5,11 +5,11 @@ import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
-import { isLikelyEcho, shouldWaitForMore } from "@/lib/voice/echo";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio, unlockAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
+import type { VoiceActivity } from "@/lib/voice/voice-activity";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
@@ -53,8 +53,6 @@ const WIDGETS_ONLY_REPLY = "画面に出しました。";
 
 // 最後の確定した文字起こしから、これだけ黙ったら話し終わりとみなす
 const END_OF_SPEECH_MS = 900;
-// 読み終えてからこの間に届いた文字起こしも、読み上げ声かどうかを確かめる
-const ECHO_GRACE_MS = 1500;
 
 const noopSubscribe = () => () => {};
 
@@ -94,6 +92,7 @@ function useChatState() {
   const [voiceOn, setVoiceOn] = useState(true); // マイク（デフォルトはオン。パネルを閉じても覚えておく）
   const [speakerOn, setSpeakerOn] = useState(true); // 読み上げ（デフォルトはオン）
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false); // 読み上げ中（音声を待っている間も含む）
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
@@ -125,7 +124,6 @@ function useChatState() {
   const utteranceRef = useRef(""); // 確定したが、まだ送っていない文字起こし
   const interimRef = useRef("");
   const endTimerRef = useRef<number | undefined>(undefined);
-  const lastSpokenRef = useRef(""); // 直近の返答で読み上げた文（読み上げ声を見分けるため）
   const recognizerRef = useRef<Recognizer | null>(null);
   const speakerRef = useRef<Speaker | null>(null);
   const speakerEnabledRef = useRef(false); // パネルが開いていて、スピーカーがオン
@@ -185,16 +183,9 @@ function useChatState() {
         if (startedAt) charsPerSecRef.current = updateCharsPerSec(charsPerSecRef.current, text.length, performance.now() - startedAt);
       },
     });
-    lastSpokenRef.current += text;
   }
 
-  // 読み上げた文の記録を、新しい返答のために始め直す。読み上げを止めた直後にも、マイクが拾った読み上げ声の
-  // 文字起こしが届くので、いままで読んでいた文は残しておく（人の声と間違えて、次の返答を止めないように）
-  function startSpokenRecord() {
-    if (!speakerRef.current?.isSpeaking(ECHO_GRACE_MS)) lastSpokenRef.current = "";
-  }
-
-  // 会話欄のボタンを押したら、読み上げをその場で止める。返答の途中なら、文字は続けて出し、残りは読み上げない
+  // 会話欄のボタンを押すか、人の声がしたら、読み上げをその場で止める。返答の途中なら、文字は続けて出し、残りは読み上げない
   function silence() {
     speakerRef.current?.cancel();
     clearHighlights();
@@ -258,7 +249,6 @@ function useChatState() {
       forget: false,
     };
     turnRef.current = t;
-    startSpokenRecord();
     setTurn({ user: content, reply: "", widgets: [] });
     setError(null);
     setStatus("waiting");
@@ -363,36 +353,13 @@ function useChatState() {
     setHeard([utteranceRef.current, interimRef.current].filter(Boolean).join(" "));
   }
 
-  // 読み上げ中（直後も含む）に聞こえた言葉が読み上げ声なら、無視する
-  function isEcho(text: string) {
-    return speakerRef.current?.isSpeaking(ECHO_GRACE_MS) === true && isLikelyEcho(text, lastSpokenRef.current);
-  }
-
   // 人が話し始めたら、読み上げと進行中の返答を止める
   function bargeIn() {
     if (speakerRef.current?.isSpeaking() || turnRef.current) interrupt();
   }
 
-  const onInterim = useEffectEvent((text: string) => {
-    const trimmed = text.trim();
-    if (trimmed && isEcho(trimmed)) return;
-    if (trimmed) {
-      // 読み上げ中の短い聞き取りは、AI の声の聞き違いかもしれないので、続きが届くまで止めない
-      const speaking = speakerRef.current?.isSpeaking(ECHO_GRACE_MS) === true;
-      if (!(speaking && shouldWaitForMore(trimmed, lastSpokenRef.current))) bargeIn();
-      window.clearTimeout(endTimerRef.current); // まだ話している
-    }
-    interimRef.current = trimmed;
-    showHeard();
-  });
-
-  const onFinal = useEffectEvent((text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed || isEcho(trimmed)) return;
-    bargeIn();
-    utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
-    interimRef.current = "";
-    showHeard();
+  // このまま黙っていたら、確定した言葉を送る
+  function sendSoon() {
     window.clearTimeout(endTimerRef.current);
     endTimerRef.current = window.setTimeout(() => {
       const said = utteranceRef.current;
@@ -401,6 +368,35 @@ function useChatState() {
       setHeard("");
       if (said) void send(said, "voice");
     }, END_OF_SPEECH_MS);
+  }
+
+  const onInterim = useEffectEvent((text: string) => {
+    const trimmed = text.trim();
+    if (trimmed) {
+      bargeIn();
+      window.clearTimeout(endTimerRef.current); // まだ話している
+    } else if (interimRef.current && utteranceRef.current) {
+      sendSoon(); // 途中の文字が確定しないまま消えた。止めた送信の予定を入れ直す
+    }
+    interimRef.current = trimmed;
+    showHeard();
+  });
+
+  const onFinal = useEffectEvent((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    bargeIn();
+    utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
+    interimRef.current = "";
+    showHeard();
+    sendSoon();
+  });
+
+  // 読み上げ中の音の変化。人の声でも文字になるとは限らないので、音だけで動く。
+  // 間違いでも返答を失わないよう、止めるのは読み上げだけにする。文字が届けば、bargeIn() が返答も止める
+  const onVoice = useEffectEvent((activity: VoiceActivity) => {
+    if (activity === "voice") silence();
+    else speakerRef.current?.setDucked(activity === "start");
   });
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
@@ -415,6 +411,10 @@ function useChatState() {
       fetchAudio: fetchTtsAudio,
       createPlayer: createAudioElementPlayer,
       onError: () => onSpeakError(),
+      onSpeakingChange: (on) => {
+        setSpeaking(on);
+        recognizerRef.current?.setSpeaking(on);
+      },
     });
     return () => {
       speakerRef.current?.cancel();
@@ -439,10 +439,12 @@ function useChatState() {
     const recognizer = createBrowserRecognizer({
       onInterim: (text) => onInterim(text),
       onFinal: (text) => onFinal(text),
+      onVoice: (activity) => onVoice(activity),
       onListeningChange: setListening,
       onError: (message) => onRecognizerError(message),
     });
     recognizerRef.current = recognizer;
+    recognizer.setSpeaking(speakerRef.current?.isSpeaking() ?? false);
     recognizer.start();
     return () => {
       recognizer.stop();
@@ -468,7 +470,6 @@ function useChatState() {
     const text = greetingRef.current;
     if (!text) return;
     greetingRef.current = "";
-    startSpokenRecord();
     speak(text);
   });
   useEffect(() => {
@@ -532,6 +533,7 @@ function useChatState() {
     speakerOn,
     toggleSpeaker: () => setSpeakerOn((v) => !v),
     listening,
+    speaking,
   };
 }
 
