@@ -5,12 +5,14 @@ import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
 import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
+import { isAppleTouchDevice } from "@/lib/voice/device";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio, unlockAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
-import type { Recognizer, Speaker } from "@/lib/voice/types";
+import { createMicrophoneProbe } from "@/lib/voice/microphone-probe";
+import type { Recognizer, RecognizerHandlers, Speaker } from "@/lib/voice/types";
 import type { VoiceActivity } from "@/lib/voice/voice-activity";
-import { logVoice } from "@/lib/voice/voice-log";
+import { isVoiceLogEnabled, logVoice } from "@/lib/voice/voice-log";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
@@ -441,13 +443,16 @@ function useChatState() {
   // マイクのオン・オフ。パネルを開いている間だけ動かす
   useEffect(() => {
     if (!open || !voiceOn || !voiceSupported) return;
-    const recognizer = createBrowserRecognizer({
+    const handlers: RecognizerHandlers = {
       onInterim: (text) => onInterim(text),
       onFinal: (text) => onFinal(text),
       onVoice: (activity) => onVoice(activity),
       onListeningChange: setListening,
       onError: (message) => onRecognizerError(message),
-    });
+    };
+    // 調査用（Issue #149）: プレビュー版の iPad・iPhone では、言葉を聞き取らず、マイクを開いたままにできるかだけを確かめる
+    const probing = isVoiceLogEnabled() && isAppleTouchDevice();
+    const recognizer = probing ? createMicrophoneProbe(handlers) : createBrowserRecognizer(handlers);
     recognizerRef.current = recognizer;
     recognizer.setSpeaking(speakerRef.current?.isSpeaking() ?? false);
     recognizer.start();

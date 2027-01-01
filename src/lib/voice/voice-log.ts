@@ -1,7 +1,7 @@
 // 聞き取りと読み上げの、調査用の記録（Issue #149）。iPad で何が起きているかを、プレビュー版の画面に出して確かめる。
 // 話した言葉そのものは残さない。
 
-const MAX_LINES = 200;
+const MAX_LINES = 600;
 const EMPTY: readonly string[] = [];
 let lines: readonly string[] = EMPTY;
 const listeners = new Set<() => void>();
