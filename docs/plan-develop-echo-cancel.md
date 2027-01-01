@@ -2,7 +2,7 @@
 
 AI の読み上げの声をマイクが拾って誤検出する問題と、読み上げ中に話しかけてもほとんど認識されない問題を、文字ではなく音の段階で直す。
 
-**状態: 段階 1 は完了（基準を満たした。下の「実験の結果」）。段階 2 は、消すものと変えるテストの一覧の確認待ち。** 各段階は、始める前に人の承認をもらう。
+**状態: 段階 1 は完了（基準を満たした。下の「実験の結果」）。段階 2 は、コードを消し終わり、下の流れの確認と、手元での動作確認を待っている。** 各段階は、始める前に人の承認をもらう。
 
 ## 目的
 
@@ -138,54 +138,51 @@ A・B・C のそれぞれで、下の 4 つを 10 回ずつ行う。スピーカ
 
 ### マイクから認識、送信までの流れ
 
-関数が呼ばれる順番。✂ は今のコードにあり、この段階で消す処理。**✂ を除いたものが、掃除のあとの流れになる。**
+掃除のあとのコードを読み直して書いた、関数が呼ばれる順番。行番号は、この段階のブランチのもの。
 
 **準備（AI パネルを開いて、マイクがオンのとき）**
 
-1. `chat.tsx` のマイク用の `useEffect` が `createBrowserRecognizer(handlers)` を呼ぶ
-2. 続けて `recognizer.start()` を呼ぶ（`browser.ts`）
-3. `start()` が `open()` を呼び、`SpeechRecognition` を作って、`r.start()` を引数なしで呼ぶ。ここで Chrome がマイクを開く
-4. Chrome が `r.onstart` を呼び、`handlers.onListeningChange(true)` → `setListening(true)` で、マイクボタンの表示が変わる
+1. マイク用の `useEffect`（`chat.tsx` 417 行目）が `createBrowserRecognizer(handlers)` を呼ぶ（419）
+2. 続けて `recognizer.start()` を呼ぶ（`chat.tsx` 426 → `browser.ts` 100）
+3. `start()` が `open()` を呼び（`browser.ts` 104 → 58）、`SpeechRecognition` を作って、`r.start()` を引数なしで呼ぶ（96）。ここで Chrome がマイクを開く
+4. Chrome が `r.onstart` を呼び（63）、`handlers.onListeningChange(true)` → `setListening(true)` で、マイクボタンの表示が変わる
 
 マイクの音を受け取り、文字にするところまでは Chrome の中で行われる。アプリのコードは音に触れず、文字だけを受け取る。
 
-**文字が届いたとき**
+**文字が届いたとき（`browser.ts`）**
 
-5. Chrome が `r.onresult(e)` を呼ぶ（`browser.ts`）。届いた結果を順に見て、確定した分は 1 つずつ `handlers.onFinal(text)` に渡し、途中の分はつなげて、最後に `handlers.onInterim(interim)` に渡す。途中の分がなければ、空の文字を渡す
+5. Chrome が `r.onresult(e)` を呼ぶ（64）。確定した分は 1 つずつ `handlers.onFinal(text)` に渡し（70）、途中の分はつなげて、最後に `handlers.onInterim(interim)` に渡す（73）。途中の分がなければ、空の文字を渡す
 
-**途中の文字: `onInterim(text)`（`chat.tsx`）**
+**途中の文字: `onInterim(text)`（`chat.tsx` 359）**
 
-6. 前後の空白を取る
-7. ✂ `isEcho()` → `isSpeaking(ECHO_GRACE_MS)` と `isLikelyEcho()`。似ていれば、ここで捨てる
-8. 空でなければ、次の 2 つをする
-   - ✂ `isSpeaking(ECHO_GRACE_MS)` と `shouldWaitForMore()` → `isStopCommand()`。短ければ `bargeIn()` を呼ばない
-   - `bargeIn()` を呼び、送信待ちのタイマーを止める
-9. `interimRef` に入れ、`showHeard()` → `setHeard()` で、会話欄に途中の文字を出す
+6. 前後の空白を取る（360）
+7. 空でなければ、`bargeIn()` を呼び（362）、送信待ちのタイマーを止める（363）
+8. `interimRef` に入れ（365）、`showHeard()` → `setHeard()` で、会話欄に途中の文字を出す（366 → 350）
 
-**確定した文字: `onFinal(text)`（`chat.tsx`）**
+**確定した文字: `onFinal(text)`（`chat.tsx` 369）**
 
-10. 前後の空白を取り、空なら終わる
-11. ✂ `isEcho()`。似ていれば、ここで捨てる
-12. `bargeIn()` を呼ぶ
-13. `utteranceRef` に書き足し、`showHeard()` で会話欄に出す
-14. 900 ミリ秒（`END_OF_SPEECH_MS`）のタイマーをかけ直す
+9. 前後の空白を取り、空なら終わる（370〜371）
+10. `bargeIn()` を呼ぶ（372）
+11. `utteranceRef` に書き足し（373）、`showHeard()` で会話欄に出す（375）
+12. 900 ミリ秒（`END_OF_SPEECH_MS`）のタイマーをかけ直す（376〜383）
 
-**割り込み: `bargeIn()`（8 と 12 から）**
+**割り込み: `bargeIn()`（`chat.tsx` 355。7 と 10 から）**
 
-15. `speaker.isSpeaking()` か、進行中の返答（`turnRef`）があれば、`interrupt()` を呼ぶ
-16. `interrupt()` が `speaker.cancel()` で読み上げを止め、`clearHighlights()` でピンの強調を消し、`/api/chat` の通信を取りやめる。届いた分の返答は会話に残し、何も届いていなければ、話しかけを `carryRef` に入れる
+13. `speaker.isSpeaking()` か、進行中の返答（`turnRef`）があれば、`interrupt()` を呼ぶ（356）
+14. `interrupt()`（202）が `speaker.cancel()` で読み上げを止め（203）、`clearHighlights()` でピンの強調を消す（204）。進行中の返答があれば、`/api/chat` の通信を取りやめる（208）。届いた分の返答は会話に残し（211）、何も届いていなければ、声での話しかけを `carryRef` に入れる（213）
 
 **送信（黙って 900 ミリ秒たったとき）**
 
-17. タイマーが `utteranceRef` の文字を取り出し、`send(said, "voice")` を呼ぶ
-18. `send()` が `interrupt()` を呼び、`carryRef` とつなげる
-19. ✂ `startSpokenRecord()`。読み上げた文の記録を始め直す
-20. `/api/chat` に送る。返答は、文ができるたびに `speak()` で読み上げる（✂ `lastSpokenRef` への書き足し）
+15. タイマーが `utteranceRef` の文字を取り出し、`send(said, "voice")` を呼ぶ（378〜382）
+16. `send()`（228）が `interrupt()` を呼び（229）、`carryRef` とつなげる（232）
+17. `/api/chat` に送る（258）。返答は、文ができるたびに `speak()` で読み上げ（277 → 172）、最後に残った文も読み上げる（308）
 
 **Chrome が認識を終えたとき**
 
-21. Chrome が `r.onend` を呼び、`setListening(false)` のあと、マイクがオンのままなら 250 ミリ秒後に `open()` を呼び直す（3 に戻る）
-22. マイクをオフにするか、AI パネルを閉じると、`useEffect` の後始末が `recognizer.stop()` を呼び、再開しない。送信待ちの言葉とタイマーも消す
+18. Chrome が `r.onend` を呼び（`browser.ts` 90）、`setListening(false)` のあと、マイクがオンのままなら 250 ミリ秒後に `open()` を呼び直す（93。3 に戻る）
+19. マイクをオフにするか、AI パネルを閉じると、`useEffect` の後始末（`chat.tsx` 427）が `recognizer.stop()` を呼び（428）、再開しない。送信待ちの言葉とタイマーも消す（430〜432）
+
+届いた文字を、中身で選んで捨てる処理はない。捨てるのは、9 の空の文字と、19 のほか、文字かカードで送ったとき（`send()` の中の `dropHeard()`。230）の、送る前の言葉だけ。
 
 ### 掃除が終わったことの確かめ方
 

@@ -30,13 +30,11 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
   let generation = 0; // cancel() の前に始めた処理の知らせを数えないため
   let current: Item | null = null; // 鳴らしている（または音声を待っている）文
   let player: AudioPlayer | null = null;
-  let lastEndedAt = 0;
 
   function finish(gen: number, item: Item) {
     if (gen !== generation) return;
     current = null;
     player = null;
-    lastEndedAt = Date.now();
     item.hooks?.onEnd?.();
     next();
   }
@@ -90,11 +88,10 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
       queue.length = 0;
       player?.stop();
       player = null;
-      if (current) lastEndedAt = Date.now();
       current = null;
     },
-    isSpeaking(withinMs = 0) {
-      return current !== null || queue.length > 0 || Date.now() - lastEndedAt < withinMs;
+    isSpeaking() {
+      return current !== null || queue.length > 0;
     },
   };
 }

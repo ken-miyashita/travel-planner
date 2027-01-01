@@ -20,7 +20,6 @@ export interface Speaker {
   speak(text: string, hooks?: { onStart?: () => void; onEnd?: () => void }): void;
   // 読み上げを止め、列も空にする
   cancel(): void;
-  // 読み上げ中か。withinMs を渡すと、読み終えてからその時間内も読み上げ中とみなす
-  // （読み終えた直後に、マイクが拾った読み上げ声の文字起こしが届くことがあるため）
-  isSpeaking(withinMs?: number): boolean;
+  // 読み上げ中か。音声を待っている間と、列に文が残っている間も含む
+  isSpeaking(): boolean;
 }
