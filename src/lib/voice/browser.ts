@@ -228,7 +228,15 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       if (wanted) schedule(RESTART_MS);
     };
     recognition = r;
-    if (!source) return r.start();
+    if (!source) {
+      try {
+        r.start();
+      } catch {
+        // 前の認識がまだ終わっていないときなど。少し待って聞き直す
+        r.onend();
+      }
+      return;
+    }
     watchdog = window.setTimeout(() => {
       r.abort();
       r.onend?.(); // abort() しても終わりの知らせが来ないことに備える
@@ -260,8 +268,23 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       speaking = on;
       watchVoice();
       if (useTrack) return;
-      if (on) recognition?.abort(); // 聞き直しは、listen() が読み終わるまで待たせる
-      else if (wanted) schedule(RESUME_MS);
+      if (on) {
+        // 聞き直しは、listen() が読み終わるまで待たせる。
+        // abort() のあとに onend が来ない環境（iPad の Safari など）でも聞き取りが止まったままにならないよう、
+        // 終わりを待たずに、この認識を捨てる（届く知らせは recognition !== r で無視される）
+        const r = recognition;
+        if (r) {
+          recognition = null;
+          window.clearTimeout(watchdog);
+          handlers.onListeningChange(false);
+          handlers.onInterim("");
+          try {
+            r.abort();
+          } catch {
+            // すでに終わっている
+          }
+        }
+      } else if (wanted) schedule(RESUME_MS);
     },
   };
 }

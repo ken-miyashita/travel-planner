@@ -86,4 +86,17 @@ describe("createBrowserRecognizer", () => {
     expect(h.onError).toHaveBeenCalledTimes(1);
     expect(instances).toHaveLength(1);
   });
+
+  it("読み上げで止めたあと、abort の終わりの知らせが来なくても、読み終えたら聞き直す", () => {
+    const h = handlers();
+    const r = createBrowserRecognizer(h);
+    r.start();
+    r.setSpeaking(true);
+    expect(instances[0].abort).toHaveBeenCalled();
+    vi.advanceTimersByTime(1000);
+    expect(instances).toHaveLength(1); // 読み上げ中は聞き直さない
+    r.setSpeaking(false);
+    vi.advanceTimersByTime(400);
+    expect(instances).toHaveLength(2);
+  });
 });
