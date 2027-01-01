@@ -85,3 +85,4 @@
 - `docs/plan-develop-tags.md`: 季節や楽しみ方のタグで場所を提案する機能の計画（段階 1〜3、完了）。仕様は `docs/spec.md` の「AI による地名の抽出とタグ付け」と「AI と話す」に移した
 - `docs/plan-develop-chat-mode.md`: 画面とチャットが同じ「開いている旅行」を相手にするようにする計画（段階 1〜3、完了）。仕様は `docs/spec.md` の「AI と旅行プランを立てる」に移した
 - `docs/plan-develop-smartphone.md`: スマホで使いやすくする計画（段階 1〜3、完了）。仕様は `docs/spec.md` の「保存（入り口）」と「スマホの画面」に、部品の名前は `docs/ui-components.md` に移した
+- `docs/plan-develop-echo-cancel.md`: 読み上げ中でも声で話せるようにする実験と計画（段階 1〜4、完了）。声を見分ける基準を決めた実測もある。仕様は `docs/spec.md` の「AI と話す」に移した
