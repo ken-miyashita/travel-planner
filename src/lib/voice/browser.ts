@@ -53,6 +53,9 @@ const RESUME_MS = 300;
 const TRACK_START_TIMEOUT_MS = 5000;
 const TRACK_MIN_SESSION_MS = 1000;
 const MAX_TRACK_FAILURES = 3;
+// トラックを渡さない認識（iPad の Safari など）は、マイクが使えるようになるまで 20 秒以上かかることがある。
+// それを待てるよう長くしたうえで、それでも始まらないときは、認識を捨てて聞き直す
+const BROWSER_START_TIMEOUT_MS = 45_000;
 
 // 話しかけを聞き続ける。Chrome は黙っていると自分で止まるので、止めるまで自動で再開する。
 //
@@ -228,16 +231,36 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       if (wanted) schedule(RESTART_MS);
     };
     recognition = r;
-    if (!source) return r.start();
     watchdog = window.setTimeout(() => {
-      r.abort();
+      try {
+        r.abort();
+      } catch {
+        // 捨てるので、失敗してもよい
+      }
       r.onend?.(); // abort() しても終わりの知らせが来ないことに備える
-    }, TRACK_START_TIMEOUT_MS);
+    }, source ? TRACK_START_TIMEOUT_MS : BROWSER_START_TIMEOUT_MS);
     try {
-      r.start(source);
+      if (source) r.start(source);
+      else r.start();
     } catch {
-      r.onend();
+      r.onend?.();
     }
+  }
+
+  // 読み上げで止めるときは、終わりの知らせを待たずに、その認識を捨てる。
+  // 知らせが来ないと、認識が動いているままに見えて、読み終えても聞き直せなくなる
+  function discardRecognition() {
+    const r = recognition;
+    if (!r) return;
+    window.clearTimeout(watchdog);
+    recognition = null;
+    try {
+      r.abort();
+    } catch {
+      // 捨てるので、失敗してもよい
+    }
+    handlers.onListeningChange(false);
+    handlers.onInterim("");
   }
 
   return {
@@ -260,7 +283,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       speaking = on;
       watchVoice();
       if (useTrack) return;
-      if (on) recognition?.abort(); // 聞き直しは、listen() が読み終わるまで待たせる
+      if (on) discardRecognition(); // 聞き直しは、listen() が読み終わるまで待たせる
       else if (wanted) schedule(RESUME_MS);
     },
   };

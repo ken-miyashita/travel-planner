@@ -338,6 +338,25 @@ describe("トラックを渡せない環境", () => {
     expect(handlers.onFinal).not.toHaveBeenCalled();
   });
 
+  it("止めたときに終わりの知らせが来なくても、読み終えたら聞き直す", async () => {
+    const { recognizer } = setup(false);
+    recognizer.start();
+    instances[0].abort.mockImplementation(() => {}); // 終わりの知らせが来ない
+    recognizer.setSpeaking(true);
+    recognizer.setSpeaking(false);
+    await wait(300);
+    expect(instances).toHaveLength(2);
+  });
+
+  it("始まらないまま長くたったら、認識を捨てて聞き直す", async () => {
+    const { recognizer } = setup(false);
+    recognizer.start();
+    await wait(44_000);
+    expect(instances).toHaveLength(1);
+    await wait(2_000);
+    expect(instances.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("読み上げ中に始めたら、読み終えるまで待つ", async () => {
     const { recognizer } = setup(false);
     recognizer.setSpeaking(true);
