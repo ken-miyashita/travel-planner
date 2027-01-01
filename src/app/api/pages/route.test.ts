@@ -141,4 +141,15 @@ describe("POST /api/pages", () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "すでに取り込んであります" });
   });
+
+  it("タグを送ってきたら、そのタグで保存し、AI によるタグ付けはしない", async () => {
+    await POST(request({ url: "https://example.com/", title: "金閣寺", comment: "秋に", tags: ["秋", "寺社"] }));
+
+    expect(savePage).toHaveBeenCalledWith(
+      fakeClient,
+      "user-1",
+      expect.objectContaining({ comment: "秋に", tags: ["秋", "寺社"] }),
+    );
+    expect(tagAfterSave).not.toHaveBeenCalled();
+  });
 });

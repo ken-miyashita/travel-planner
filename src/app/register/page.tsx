@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { readShare } from "@/lib/share-target";
-import { addSavedPage } from "../actions";
+import { addSavedPage, previewSavedPage } from "../actions";
 import { SavedPageForm } from "../saved-page-form";
 
 // 登録画面: 行きたい場所のページを保存する。保存してもやめても地図に戻る。
@@ -30,6 +30,7 @@ async function RegisterForm({ searchParams }: Pick<PageProps<"/register">, "sear
         submitLabel="保存"
         defaults={{ title: "", url, related_places: [], comment: "", tags: [] }}
         titleOptional
+        preview={previewSavedPage}
         cancelHref="/"
       />
     </>

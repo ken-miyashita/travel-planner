@@ -9,8 +9,9 @@ import { contentColumns, savePage } from "@/lib/save-page";
 import { placePath } from "@/lib/place-path";
 import { parseHttpUrl, parseTags } from "@/lib/saved-pages";
 import { isAiConfigured } from "@/lib/ai";
+import { previewPage, type PreviewResult } from "@/lib/preview-page";
 import { loadKnownTags, tagAfterSave, tagUntaggedPages } from "@/lib/tag-pages";
-import { editedTags } from "@/lib/tags";
+import { alignTags, editedTags } from "@/lib/tags";
 
 export type FormState = { error?: string; ok?: boolean };
 
@@ -29,13 +30,26 @@ export async function addSavedPage(_prev: FormState, formData: FormData): Promis
   if ("error" in fields) return { error: fields.error };
   const { supabase, user } = await requireUser();
 
-  const result = await savePage(supabase, user.id, fields);
+  // 登録画面で AI の結果を確かめたときは、タグも一緒に送られてくる（tags_reviewed）。なければ保存のあとで AI が付ける
+  const reviewed = formData.get("tags_reviewed") === "1";
+  const chosen = [...formData.getAll("tags").map(String), ...parseTags(String(formData.get("new_tags") ?? ""))];
+  const tags = reviewed ? alignTags(chosen, await loadKnownTags(supabase)) : undefined;
+
+  const result = await savePage(supabase, user.id, { ...fields, ...(tags ? { tags } : {}) });
   if (!result.ok) return { error: result.error };
-  tagAfterSave(supabase, fields.url);
+  if (!tags) tagAfterSave(supabase, fields.url);
 
   // 保存したら地図に戻る
   revalidatePath("/");
   redirect("/");
+}
+
+// 登録画面: ページの URL が決まったら、保存する前に AI の地名とタグを調べる
+export async function previewSavedPage(rawUrl: string): Promise<PreviewResult> {
+  const url = parseHttpUrl(rawUrl);
+  if (!url) return { ok: false, error: "URL は http:// か https:// で始まる形で入れてください" };
+  const { supabase } = await requireUser();
+  return previewPage(supabase, url);
 }
 
 // tagsBefore は、編集画面を開いたときのタグ

@@ -196,4 +196,10 @@ describe("savePage", () => {
 
     expect(result).toEqual({ ok: false, error: "すでに取り込んであります", duplicate: true });
   });
+
+  it("タグを渡したときは、そのタグと付け終わった印も保存する", async () => {
+    const db = fakeSupabase();
+    await savePage(db.client, "user-1", { url: "https://example.com/", title: "清水寺", related_places: ["京都"], tags: ["秋", "寺社"] });
+    expect(db.insert).toHaveBeenCalledWith(expect.objectContaining({ tags: ["秋", "寺社"], tagged_at: expect.any(String) }));
+  });
 });
