@@ -21,7 +21,13 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.auth.getUser(token);
   if (error || !data.user) return Response.json({ error: "ログインの期限が切れています" }, { status: 401 });
 
-  const body = (await request.json().catch(() => null)) as { url?: unknown; title?: unknown; related_places?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    url?: unknown;
+    title?: unknown;
+    related_places?: unknown;
+    comment?: unknown;
+    tags?: unknown;
+  } | null;
   const url = parseHttpUrl(typeof body?.url === "string" ? body.url : "");
   if (!url) return Response.json({ error: "http / https のページだけ保存できます" }, { status: 400 });
 
@@ -29,8 +35,11 @@ export async function POST(request: Request) {
     url,
     title: typeof body?.title === "string" ? body.title.trim() : "",
     related_places: typeof body?.related_places === "string" ? parseTags(body.related_places) : [],
+    ...(typeof body?.comment === "string" && body.comment.trim() ? { comment: body.comment.trim() } : {}),
+    // 拡張のポップアップで人が確かめたタグ。なければ、保存のあとで AI が付ける
+    ...(Array.isArray(body?.tags) ? { tags: parseTags(body.tags.filter((t): t is string => typeof t === "string").join(",")) } : {}),
   });
   if (!result.ok) return Response.json({ error: result.error }, { status: result.duplicate ? 409 : 422 });
-  tagAfterSave(supabase, url);
+  if (!Array.isArray(body?.tags)) tagAfterSave(supabase, url);
   return Response.json({ title: result.title, related_places: result.related_places }, { status: 201 });
 }

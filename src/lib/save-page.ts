@@ -32,7 +32,8 @@ async function loadKnownPlaces(supabase: SupabaseClient): Promise<string[] | und
 export async function savePage(
   supabase: SupabaseClient,
   userId: string,
-  input: { url: string; title: string; related_places: string[]; comment?: string },
+  // tags を渡したとき（人が AI のタグを確かめたとき）は、そのタグで保存し、AI があとで付け直さない
+  input: { url: string; title: string; related_places: string[]; comment?: string; tags?: string[] },
 ): Promise<SaveResult> {
   let content: PageContent | null = null;
   let fetchError: string | null = null;
@@ -73,6 +74,7 @@ export async function savePage(
     title,
     related_places,
     ...(input.comment ? { comment: input.comment } : {}),
+    ...(input.tags ? { tags: input.tags, tagged_at: new Date().toISOString() } : {}),
     lat: location?.lat ?? null,
     lng: location?.lng ?? null,
     ...contentColumns(content),

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>旅行プランナー</title>
+    <style>
+      body { font-family: system-ui, sans-serif; width: 22rem; margin: 0; padding: 1rem; color: #18181b; font-size: 0.875rem; }
+      h1 { font-size: 1rem; margin: 0 0 0.5rem; }
+      label { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.625rem; }
+      input, textarea { padding: 0.4rem; border: 1px solid #d4d4d8; border-radius: 0.375rem; font-size: 0.9rem; font-family: inherit; }
+      button { padding: 0.5rem 1rem; border: 0; border-radius: 0.375rem; background: #18181b; color: #fff; font-size: 0.9rem; cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      .hint { color: #71717a; font-size: 0.8rem; }
+      .url { color: #71717a; font-size: 0.75rem; overflow-wrap: anywhere; margin-bottom: 0.5rem; }
+      .tags { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.625rem; }
+      .tags label { flex-direction: row; align-items: center; margin: 0; padding: 0.15rem 0.6rem; border: 1px solid #d4d4d8; border-radius: 9999px; cursor: pointer; }
+      .tags label:has(input:checked) { border-color: #047857; background: #d1fae5; color: #064e3b; }
+      .tags input { position: absolute; opacity: 0; pointer-events: none; }
+      #message.error { color: #b91c1c; }
+      #message.ok { color: #15803d; }
+    </style>
+  </head>
+  <body>
+    <h1>旅行プランナーに保存</h1>
+    <p class="url" id="page-url"></p>
+    <p id="message" class="hint"></p>
+    <form id="form" hidden>
+      <label>地名（タイトル）<input name="title" required placeholder="京都" /></label>
+      <label>関連地名（カンマか「、」で区切る）<input name="related_places" placeholder="嵐山, 清水寺" /></label>
+      <label>コメント<textarea name="comment" rows="2" placeholder="例: 秋に家族で行きたい"></textarea></label>
+      <fieldset style="border: 0; padding: 0; margin: 0 0 0.25rem">
+        <legend class="hint">タグ（いくつでも選べます）</legend>
+        <div class="tags" id="tags"></div>
+      </fieldset>
+      <label>新しいタグ（カンマか「、」で区切る）<input name="new_tags" placeholder="鉄道, 離島" /></label>
+      <button type="submit" id="save">保存</button>
+    </form>
+    <script type="module" src="dist/popup.js"></script>
+  </body>
+</html>

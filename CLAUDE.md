@@ -48,6 +48,7 @@
 - 地図のピンと概要ページ（`/places/[place]`）は、同じ地名（title）のページを 1 つの場所として扱う。概要の AI 要約は `place_summaries` テーブルに保存し、元のページが変わったときだけ作り直す（`src/lib/place-summary.ts`）
 - 写真はコピーせず、元サイトの画像 URL をそのまま表示して出典リンクを添える
 - 保存処理の本体は `src/lib/save-page.ts`。画面のフォーム（`src/app/actions.ts`）と Chrome 拡張用の API（`src/app/api/pages/route.ts`）の両方から使う
+- 登録前の確認: 登録画面（`SavedPageForm` の `preview`）と拡張のポップアップ（`extension/popup.html`）は、URL が決まると `src/lib/preview-page.ts`（保存しない。拡張からは `/api/pages/preview`）で AI の地名とタグを調べ、人が直してから保存する。確かめたタグは `savePage` の `tags` で保存し、そのときは保存後の AI のタグ付けをしない
 - Chrome 拡張（`extension/`、Manifest V3、TypeScript を tsc でそのまま出力）は Supabase に直接ログインし、アクセストークンを `Authorization: Bearer` で `/api/pages` に送る。API はそのトークンの本人として Supabase に書くので、行レベルセキュリティがそのまま効く。`/api/*` は `proxy.ts` のログイン転送の対象外で、各 Route Handler がトークンを確かめる
 - Android の「共有」からの保存は、`src/app/manifest.ts` の `share_target` で `/register` を開くだけ（保存はしない）。URL は `text` に入ってくるので `src/lib/share-target.ts` で取り出す。ブラウザは manifest をログインの cookie なしで読むので、`proxy.ts` の対象から外している（個人の情報を入れない）。ログイン後の戻り先（`?next=`）は登録画面だけを許す。アイコンは `public/icons/`
 - 環境変数は `.env.example` を `.env.local` にコピーして値を入れる。Vercel では同じ名前の環境変数をプロジェクト設定に入れる
