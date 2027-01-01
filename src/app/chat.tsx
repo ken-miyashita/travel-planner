@@ -10,6 +10,7 @@ import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateChars
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
 import type { VoiceActivity } from "@/lib/voice/voice-activity";
+import { logVoice } from "@/lib/voice/voice-log";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
@@ -401,7 +402,10 @@ function useChatState() {
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
   const onVoiceStopped = useEffectEvent(() => clearHighlights());
-  const onSpeakError = useEffectEvent(() => setError("読み上げの音声を受け取れなかった文がありました（文字は上に出ています）"));
+  const onSpeakError = useEffectEvent((e: unknown) => {
+    logVoice(`読み上げ: 失敗（${e instanceof Error ? e.message : String(e)}）`);
+    setError("読み上げの音声を受け取れなかった文がありました（文字は上に出ています）");
+  });
 
   // スピーカーのオン・オフ。パネルを開いている間だけ読み上げる
   useEffect(() => {
@@ -410,9 +414,10 @@ function useChatState() {
     speakerRef.current ??= createGoogleSpeaker({
       fetchAudio: fetchTtsAudio,
       createPlayer: createAudioElementPlayer,
-      onError: () => onSpeakError(),
+      onError: (e) => onSpeakError(e),
       onSpeakingChange: (on) => {
         setSpeaking(on);
+        logVoice(on ? "読み上げ: 始まり（音声待ちを含む）" : "読み上げ: 終わり");
         recognizerRef.current?.setSpeaking(on);
       },
     });

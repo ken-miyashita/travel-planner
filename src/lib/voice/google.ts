@@ -5,7 +5,9 @@
 // 前の文を鳴らしている間に次の文の音声が届き、つなぎ目で待たずに済む。
 // 音声を受け取れなかった文や鳴らせなかった文は飛ばし、onError で知らせて次の文に進む。
 
+import { isAppleTouchDevice } from "./device";
 import type { Speaker } from "./types";
+import { logVoice } from "./voice-log";
 
 type Hooks = { onStart?: () => void; onEnd?: () => void };
 
@@ -139,35 +141,36 @@ const SILENT_WAV =
 let sharedEl: HTMLAudioElement | null = null;
 let inUse = false;
 
-// 音声要素を使い回すのは、iPad・iPhone だけ。パソコンの Chrome は文ごとに新しい要素で鳴らす
-// （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）。iPadOS は Mac と名乗ることがあるので、タッチの有無も見る
-export function needsUnlockedAudio(): boolean {
-  if (typeof navigator === "undefined") return false;
-  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
-  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-}
+// 無音の再生も、聞き取りを乱すおそれがあるので、一度許されたら繰り返さない（Issue #149）
+let unlocked = false;
 
 function getSharedEl(): HTMLAudioElement {
   sharedEl ??= new Audio();
   return sharedEl;
 }
 
+const errorName = (e: unknown) => (e instanceof Error ? e.name : String(e));
+
 // 画面を触った操作の中で呼ぶ。読み上げ中は触らない
 export function unlockAudio(): void {
-  if (typeof Audio === "undefined" || inUse || !needsUnlockedAudio()) return;
+  if (typeof Audio === "undefined" || inUse || unlocked || !isAppleTouchDevice()) return;
   const el = getSharedEl();
   el.src = SILENT_WAV;
   el.play().then(
     () => {
+      unlocked = true;
+      logVoice("無音の再生に成功");
       if (!inUse) el.pause();
     },
-    () => {},
+    (e: unknown) => logVoice(`無音の再生に失敗: ${errorName(e)}`),
   );
 }
 
 export function createAudioElementPlayer(audio: Blob): AudioPlayer {
   const url = URL.createObjectURL(audio);
-  const shared = needsUnlockedAudio();
+  // 音声要素を使い回すのは、iPad・iPhone だけ。パソコンの Chrome は文ごとに新しい要素で鳴らす
+  // （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）
+  const shared = isAppleTouchDevice();
   const el = shared ? getSharedEl() : new Audio();
   let done = false;
   const release = () => {
@@ -191,11 +194,22 @@ export function createAudioElementPlayer(audio: Blob): AudioPlayer {
       el.onplaying = () => {
         if (started) return;
         started = true;
+        logVoice("読み上げ: 鳴り始めた");
         onStart();
       };
       el.onended = () => settle(onEnd);
-      el.onerror = () => settle(onError);
-      el.play().catch(() => settle(onError));
+      el.onerror = () => {
+        logVoice(`読み上げ: 再生エラー（コード ${el.error?.code ?? "不明"}）`);
+        settle(onError);
+      };
+      logVoice("読み上げ: 再生を頼んだ");
+      el.play().catch((e: unknown) => {
+        if (!done) {
+          logVoice(`読み上げ: 再生を断られた（${errorName(e)}）`);
+          unlocked = false; // 次に画面を触ったときに、許しを取り直す
+        }
+        settle(onError);
+      });
     },
     stop() {
       el.onplaying = el.onended = el.onerror = null;

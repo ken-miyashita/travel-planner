@@ -112,6 +112,7 @@ AI と話す（AI シート）:
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |
 | 旅行一覧 | `TripList` | 会話欄に出す、保存した旅行の一覧 |
 | 宿の候補カード | `LodgingOptionCard`（`src/app/plan-chat-widgets.tsx`。データは `LodgingOption`） | 会話欄に出す、泊まる地域のまわりの宿の候補 1 つ。番号・名前・評価・Google マップへのリンク。番号は地図の宿の候補マークと同じ。一番新しい返答のものには「この宿にする」が付く |
+| 音声の記録 | `VoiceLogView`（`src/app/voice-log-view.tsx`） | 聞き取りと読み上げの調査用の記録（Issue #149）。プレビュー版でだけ、会話欄の下に出す |
 | 入力欄 | `ChatInput`（`src/app/chat-content.tsx`） | 一番下の、文字を打って送る欄。ボタンは「送信」で、返答を作っている間と読み上げが終わるまでは「止める」に変わる |
 
 ## 地図の上のプランの表示

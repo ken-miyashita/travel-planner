@@ -2,6 +2,7 @@
 
 import { useChat } from "../chat";
 import { ChatInput, ChatLog, MicButton, ResetChatButton, SpeakerButton, TopicBar } from "../chat-content";
+import { VoiceLogView } from "../voice-log-view";
 
 // AI パネル: 画面の右に開く、AI との会話を入れる枠。上から、パネルの見出し・話題欄・会話欄・入力欄が並ぶ。
 // 中身は chat-content.tsx、会話と声の処理は chat.tsx。
@@ -32,6 +33,7 @@ export function AiPanel() {
 
       <TopicBar />
       <ChatLog />
+      <VoiceLogView />
       <ChatInput />
     </aside>
   );

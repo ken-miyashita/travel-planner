@@ -3,9 +3,11 @@
 // 日本語は Chrome が安定しているので、まずはパソコンの Chrome だけを対象にする。
 // ブラウザの中でしか動かないので、Client Component から呼ぶ。
 
+import { isAppleTouchDevice } from "./device";
 import { echoCancelledMicrophone, NoEchoCancellationError, type Meter, type Microphone } from "./microphone";
 import type { Recognizer, RecognizerHandlers } from "./types";
 import { createVoiceActivityDetector, MEASURE_STEP_MS } from "./voice-activity";
+import { logVoice } from "./voice-log";
 
 // SpeechRecognition は TypeScript の型にないブラウザもあるので、使う分だけ書く
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } };
@@ -56,6 +58,9 @@ const MAX_TRACK_FAILURES = 3;
 // トラックを渡さない認識（iPad の Safari など）は、マイクが使えるようになるまで 20 秒以上かかることがある。
 // それを待てるよう長くしたうえで、それでも始まらないときは、認識を捨てて聞き直す
 const BROWSER_START_TIMEOUT_MS = 45_000;
+// iPad・iPhone では、読み上げのあとの聞き取りが始まらないままになることがあるので、早めにやり直す（Issue #149）。
+// 正常でも始まるまでに 2〜3 秒かかることがあるので、それより長くする
+const APPLE_RESTART_TIMEOUT_MS = 4000;
 
 // 話しかけを聞き続ける。Chrome は黙っていると自分で止まるので、止めるまで自動で再開する。
 //
@@ -72,6 +77,8 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
   let timer: number | undefined; // 次に聞き始める予定
   let watchdog: number | undefined;
   let audioCaptureFailures = 0;
+  let startedOnce = false; // 一度でも始まったか。初めては、人がマイクの許可を選ぶのを待つ
+  let sessions = 0; // 調査用の記録に出す番号
 
   let useTrack = microphone.supported();
   let track: MediaStreamTrack | null = null;
@@ -177,6 +184,8 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
 
   function open(source: MediaStreamTrack | null) {
     const r = new Ctor!();
+    const label = `聞き取り${++sessions}`;
+    const openedAt = Date.now();
     let startedAt: number | null = null;
     let heard = false;
     let networkError = false;
@@ -188,11 +197,14 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       if (recognition !== r) return;
       window.clearTimeout(watchdog);
       startedAt = Date.now();
+      startedOnce = true;
+      logVoice(`${label}: 開始（${startedAt - openedAt}ms）`);
       handlers.onListeningChange(true);
     };
     r.onresult = (e) => {
       if (recognition !== r || muted()) return; // 止めたあとに届いた分
       audioCaptureFailures = 0;
+      if (!heard) logVoice(`${label}: 言葉が届いた`);
       heard = true;
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -206,6 +218,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
     };
     r.onerror = (e) => {
       if (recognition !== r) return;
+      logVoice(`${label}: エラー ${e.error}`);
       // no-speech（しばらく黙っていた）と aborted（自分で止めた）は、知らせなくてよい
       if (e.error === "no-speech" || e.error === "aborted") return;
       if (e.error === "network") networkError = true;
@@ -219,6 +232,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       if (recognition !== r) return;
       window.clearTimeout(watchdog);
       recognition = null;
+      logVoice(`${label}: 終了（言葉${heard ? "あり" : "なし"}）`);
       handlers.onListeningChange(false);
       if (interimShown) handlers.onInterim(""); // 途中の文字は、もう確定しない
       if (source) {
@@ -231,14 +245,17 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
       if (wanted) schedule(RESTART_MS);
     };
     recognition = r;
+    logVoice(`${label}: 開始を頼んだ`);
+    const browserTimeout = startedOnce && isAppleTouchDevice() ? APPLE_RESTART_TIMEOUT_MS : BROWSER_START_TIMEOUT_MS;
     watchdog = window.setTimeout(() => {
+      logVoice(`${label}: 始まらないので、やり直す`);
       try {
         r.abort();
       } catch {
         // 捨てるので、失敗してもよい
       }
       r.onend?.(); // abort() しても終わりの知らせが来ないことに備える
-    }, source ? TRACK_START_TIMEOUT_MS : BROWSER_START_TIMEOUT_MS);
+    }, source ? TRACK_START_TIMEOUT_MS : browserTimeout);
     try {
       if (source) r.start(source);
       else r.start();
@@ -254,6 +271,7 @@ export function createBrowserRecognizer(handlers: RecognizerHandlers, microphone
     if (!r) return;
     window.clearTimeout(watchdog);
     recognition = null;
+    logVoice("読み上げのため、聞き取りを止めた");
     try {
       r.abort();
     } catch {

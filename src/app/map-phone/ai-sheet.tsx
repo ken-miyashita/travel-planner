@@ -2,6 +2,7 @@
 
 import { useChat } from "../chat";
 import { ChatInput, ChatLog, MicButton, ResetChatButton, SpeakerButton, TopicBar } from "../chat-content";
+import { VoiceLogView } from "../voice-log-view";
 
 // AI シート: 下のシートに入れる、AI との会話。上から、話題欄とボタン・会話欄・入力欄が並ぶ。
 // 見出しは出さない（「AI」タブが兼ねる）。中身は chat-content.tsx、会話と声の処理は chat.tsx。
@@ -23,6 +24,7 @@ export function AiSheet({ compact }: { compact: boolean }) {
         </div>
       )}
       <ChatLog />
+      <VoiceLogView />
       <ChatInput />
     </>
   );
