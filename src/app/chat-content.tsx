@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { chatInputAction } from "@/lib/chat-input";
 import type { ChatNote } from "@/lib/chat-notes";
 import { useChat, type ChatStatus } from "./chat";
 import { MessageBubble } from "./message-bubble";
@@ -214,9 +215,9 @@ function ChatDivider({ text }: { text: string }) {
   return <p className="border-t border-zinc-200 pt-2 text-center text-xs text-zinc-500 dark:border-zinc-800">{text}</p>;
 }
 
-// 入力欄: 文字を打って送る。AI が答えている間は「止める」
+// 入力欄: 文字を打って送る。AI が答えている間と、読み上げが終わるまでは「止める」（決まりは lib/chat-input.ts）
 export function ChatInput() {
-  const { input, setInput, sendInput, turn, interrupt, voiceOn, voiceSupported } = useChat();
+  const { input, setInput, sendInput, turn, speaking, interrupt, voiceOn, voiceSupported } = useChat();
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -241,7 +242,7 @@ export function ChatInput() {
         placeholder={(voiceOn && voiceSupported) ? "話しかけるか、ここに書く（Enter で送信）" : "話しかける（Enter で送信）"}
         className="flex-1 resize-none rounded-lg border border-zinc-300 bg-transparent px-3 py-2 text-sm narrow:min-w-0 narrow:text-base dark:border-zinc-700"
       />
-      {turn ? (
+      {chatInputAction({ replying: turn !== null, speaking, input }) === "stop" ? (
         <button
           type="button"
           onClick={interrupt}

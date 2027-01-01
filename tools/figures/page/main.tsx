@@ -76,6 +76,19 @@ class FakeAudio {
   pause() {}
 }
 
+class FakeMicrophone {
+  readyState = "live";
+  getSettings() {
+    return { echoCancellation: true };
+  }
+  stop() {
+    this.readyState = "ended";
+  }
+}
+Object.defineProperty(navigator, "mediaDevices", {
+  value: { getUserMedia: async () => ({ getAudioTracks: () => [new FakeMicrophone()] }) },
+});
+
 let reply: ReadableStreamDefaultController<Uint8Array> | null = null; // /api/chat の返答
 Object.assign(window, {
   SpeechRecognition: FakeRecognition,

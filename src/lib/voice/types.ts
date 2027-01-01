@@ -2,16 +2,22 @@
 // 音声認識はブラウザ標準（browser.ts）、読み上げは Google の声（google.ts）。替えるときも、この形に合わせる
 // （docs/plan-develop-voice.md）。
 
+import type { VoiceActivity } from "./voice-activity";
+
 export type RecognizerHandlers = {
   onInterim: (text: string) => void; // 話している途中の文字起こし（いま話している区切りの分だけ）
   onFinal: (text: string) => void; // 区切りが確定した文字起こし
   onListeningChange: (listening: boolean) => void;
+  // 読み上げ中に、大きい音がした・人の声だった・静かになった。文字になるとは限らない。トラックを渡せる環境でだけ呼ぶ
+  onVoice?: (activity: VoiceActivity) => void;
   onError: (message: string) => void; // 人に知らせるべき失敗（マイクが使えないなど）
 };
 
 export interface Recognizer {
   start(): void;
   stop(): void;
+  // 読み上げの始まりと終わりを伝える。読み上げの声を消せない環境では、読み上げ中は聞き取りを止める
+  setSpeaking(speaking: boolean): void;
 }
 
 export interface Speaker {
@@ -20,6 +26,8 @@ export interface Speaker {
   speak(text: string, hooks?: { onStart?: () => void; onEnd?: () => void }): void;
   // 読み上げを止め、列も空にする
   cancel(): void;
+  // 読み上げの音量を下げる・元に戻す。止めると元に戻る
+  setDucked(ducked: boolean): void;
   // 読み上げ中か。音声を待っている間と、列に文が残っている間も含む
   isSpeaking(): boolean;
 }

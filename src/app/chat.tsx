@@ -9,6 +9,7 @@ import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio, unlockAud
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
+import type { VoiceActivity } from "@/lib/voice/voice-activity";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
 
@@ -91,6 +92,7 @@ function useChatState() {
   const [voiceOn, setVoiceOn] = useState(true); // マイク（デフォルトはオン。パネルを閉じても覚えておく）
   const [speakerOn, setSpeakerOn] = useState(true); // 読み上げ（デフォルトはオン）
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false); // 読み上げ中（音声を待っている間も含む）
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
@@ -183,7 +185,7 @@ function useChatState() {
     });
   }
 
-  // 会話欄のボタンを押したら、読み上げをその場で止める。返答の途中なら、文字は続けて出し、残りは読み上げない
+  // 会話欄のボタンを押すか、人の声がしたら、読み上げをその場で止める。返答の途中なら、文字は続けて出し、残りは読み上げない
   function silence() {
     speakerRef.current?.cancel();
     clearHighlights();
@@ -356,11 +358,25 @@ function useChatState() {
     if (speakerRef.current?.isSpeaking() || turnRef.current) interrupt();
   }
 
+  // このまま黙っていたら、確定した言葉を送る
+  function sendSoon() {
+    window.clearTimeout(endTimerRef.current);
+    endTimerRef.current = window.setTimeout(() => {
+      const said = utteranceRef.current;
+      utteranceRef.current = "";
+      interimRef.current = "";
+      setHeard("");
+      if (said) void send(said, "voice");
+    }, END_OF_SPEECH_MS);
+  }
+
   const onInterim = useEffectEvent((text: string) => {
     const trimmed = text.trim();
     if (trimmed) {
       bargeIn();
       window.clearTimeout(endTimerRef.current); // まだ話している
+    } else if (interimRef.current && utteranceRef.current) {
+      sendSoon(); // 途中の文字が確定しないまま消えた。止めた送信の予定を入れ直す
     }
     interimRef.current = trimmed;
     showHeard();
@@ -373,14 +389,14 @@ function useChatState() {
     utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
     interimRef.current = "";
     showHeard();
-    window.clearTimeout(endTimerRef.current);
-    endTimerRef.current = window.setTimeout(() => {
-      const said = utteranceRef.current;
-      utteranceRef.current = "";
-      interimRef.current = "";
-      setHeard("");
-      if (said) void send(said, "voice");
-    }, END_OF_SPEECH_MS);
+    sendSoon();
+  });
+
+  // 読み上げ中の音の変化。人の声でも文字になるとは限らないので、音だけで動く。
+  // 間違いでも返答を失わないよう、止めるのは読み上げだけにする。文字が届けば、bargeIn() が返答も止める
+  const onVoice = useEffectEvent((activity: VoiceActivity) => {
+    if (activity === "voice") silence();
+    else speakerRef.current?.setDucked(activity === "start");
   });
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
@@ -395,6 +411,10 @@ function useChatState() {
       fetchAudio: fetchTtsAudio,
       createPlayer: createAudioElementPlayer,
       onError: () => onSpeakError(),
+      onSpeakingChange: (on) => {
+        setSpeaking(on);
+        recognizerRef.current?.setSpeaking(on);
+      },
     });
     return () => {
       speakerRef.current?.cancel();
@@ -419,10 +439,12 @@ function useChatState() {
     const recognizer = createBrowserRecognizer({
       onInterim: (text) => onInterim(text),
       onFinal: (text) => onFinal(text),
+      onVoice: (activity) => onVoice(activity),
       onListeningChange: setListening,
       onError: (message) => onRecognizerError(message),
     });
     recognizerRef.current = recognizer;
+    recognizer.setSpeaking(speakerRef.current?.isSpeaking() ?? false);
     recognizer.start();
     return () => {
       recognizer.stop();
@@ -511,6 +533,7 @@ function useChatState() {
     speakerOn,
     toggleSpeaker: () => setSpeakerOn((v) => !v),
     listening,
+    speaking,
   };
 }
 

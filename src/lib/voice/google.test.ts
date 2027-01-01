@@ -160,3 +160,85 @@ describe("createGoogleSpeaker", () => {
     expect(players).toHaveLength(2);
   });
 });
+
+describe("読み上げ中かどうかの知らせ", () => {
+  function setupSpeaking() {
+    const ends: (() => void)[] = [];
+    const onSpeakingChange = vi.fn();
+    const fetchAudio = vi.fn(async () => blob("a"));
+    const speaker = createGoogleSpeaker({
+      fetchAudio,
+      createPlayer: () => ({ play: (h) => void ends.push(h.onEnd), stop: () => {} }),
+      onSpeakingChange,
+    });
+    return { speaker, ends, onSpeakingChange, fetchAudio };
+  }
+
+  it("最初の文を積んだときと、最後の文を読み終えたときだけ知らせる", async () => {
+    const { speaker, ends, onSpeakingChange } = setupSpeaking();
+    speaker.speak("一つ目。");
+    speaker.speak("二つ目。");
+    await flush();
+    ends[0]();
+    await flush();
+    expect(onSpeakingChange.mock.calls).toEqual([[true]]);
+    ends[1]();
+    expect(onSpeakingChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("止めたときも知らせる。読んでいなければ知らせない", () => {
+    const { speaker, onSpeakingChange } = setupSpeaking();
+    speaker.cancel();
+    expect(onSpeakingChange).not.toHaveBeenCalled();
+    speaker.speak("一つ目。");
+    speaker.cancel();
+    expect(onSpeakingChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("音声を受け取れなかったときも、終わったと知らせる", async () => {
+    const { speaker, onSpeakingChange, fetchAudio } = setupSpeaking();
+    fetchAudio.mockRejectedValue(new Error("502"));
+    speaker.speak("一つ目。");
+    await flush();
+    expect(onSpeakingChange.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+describe("読み上げの音量", () => {
+  function setupVolume() {
+    const volumes: number[][] = [];
+    const ends: (() => void)[] = [];
+    const speaker = createGoogleSpeaker({
+      fetchAudio: async () => blob("a"),
+      createPlayer: () => {
+        const own: number[] = [];
+        volumes.push(own);
+        return { play: (h) => void ends.push(h.onEnd), stop: () => {}, setVolume: (v) => void own.push(v) };
+      },
+    });
+    return { speaker, volumes, ends };
+  }
+
+  it("下げて、元に戻せる。下げている間は、次の文も小さく読む", async () => {
+    const { speaker, volumes, ends } = setupVolume();
+    speaker.speak("一つ目。");
+    speaker.speak("二つ目。");
+    await flush();
+    speaker.setDucked(true);
+    ends[0]();
+    await flush();
+    speaker.setDucked(false);
+    expect(volumes).toEqual([[0.2], [0.2, 1]]);
+  });
+
+  it("止めたら、次の返答は元の音量で読む", async () => {
+    const { speaker, volumes } = setupVolume();
+    speaker.speak("一つ目。");
+    await flush();
+    speaker.setDucked(true);
+    speaker.cancel();
+    speaker.speak("二つ目。");
+    await flush();
+    expect(volumes).toEqual([[0.2], []]);
+  });
+});
