@@ -44,3 +44,9 @@ describe("ログインしたあとに戻る場所", () => {
     }
   });
 });
+
+describe("iPad・iPhone のショートカットから開いたとき", () => {
+  it("URL エンコードされた url を読める", () => {
+    expect(readShare({ url: "https://example.com/a?x=1&y=2" })).toEqual({ url: "https://example.com/a?x=1&y=2" });
+  });
+});
