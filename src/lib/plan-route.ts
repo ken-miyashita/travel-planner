@@ -12,6 +12,12 @@ export function dayColor(dayIndex: number): string {
 
 export type LineShape = "solid" | "dashed" | "arc";
 
+// 1 区間の線の形。電車の区間でも、車の経路（Routes API）で描いた線は実線にする
+export function legLineShape(leg: Pick<Leg, "mode" | "pathSource">): LineShape {
+  if (leg.mode === "train" && leg.pathSource === "routes_api") return "solid";
+  return legShape(leg.mode);
+}
+
 export function legShape(mode: TransportMode): LineShape {
   switch (mode) {
     case "car":
