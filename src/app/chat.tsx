@@ -4,9 +4,9 @@ import { createContext, useContext, useEffect, useEffectEvent, useRef, useState,
 import { CLOSED_TEXT, addChatNote, newTripGreeting, type ChatNote } from "@/lib/chat-notes";
 import { MAX_MESSAGE_LENGTH, readChatEvents, trimToolRecords, type ChatMessage, type OpenTripRequest, type ToolCallRecord } from "@/lib/chat-protocol";
 import { PLANNING_TOOL_NAMES, isPlanEvent, type ChatWidget } from "@/lib/plan-events";
-import { createBrowserRecognizer, isBrowserVoiceSupported } from "@/lib/voice/browser";
 import { createAudioElementPlayer, createGoogleSpeaker, fetchTtsAudio, unlockAudio } from "@/lib/voice/google";
 import { DEFAULT_CHARS_PER_SEC, findPlaceMentions, highlightWindows, updateCharsPerSec } from "@/lib/voice/mentions";
+import { createRecognizer, isVoiceSupported } from "@/lib/voice/recognizer";
 import { takeSentences } from "@/lib/voice/sentences";
 import type { Recognizer, Speaker } from "@/lib/voice/types";
 import type { VoiceActivity } from "@/lib/voice/voice-activity";
@@ -96,7 +96,7 @@ function useChatState() {
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
-  const voiceSupported = useSyncExternalStore(noopSubscribe, isBrowserVoiceSupported, () => false);
+  const voiceSupported = useSyncExternalStore(noopSubscribe, isVoiceSupported, () => false);
   const { sample, applyEvent, openTrip, shownTrip, shownPlan, closedCount, newTripCount, uiChanges, getUiChanges } = usePlans();
   const {
     selectedIds: selectedPlaces,
@@ -358,16 +358,16 @@ function useChatState() {
     if (speakerRef.current?.isSpeaking() || turnRef.current) interrupt();
   }
 
+  function sendHeard() {
+    const said = utteranceRef.current;
+    dropHeard();
+    if (said) void send(said, "voice");
+  }
+
   // このまま黙っていたら、確定した言葉を送る
   function sendSoon() {
     window.clearTimeout(endTimerRef.current);
-    endTimerRef.current = window.setTimeout(() => {
-      const said = utteranceRef.current;
-      utteranceRef.current = "";
-      interimRef.current = "";
-      setHeard("");
-      if (said) void send(said, "voice");
-    }, END_OF_SPEECH_MS);
+    endTimerRef.current = window.setTimeout(sendHeard, END_OF_SPEECH_MS);
   }
 
   const onInterim = useEffectEvent((text: string) => {
@@ -382,12 +382,13 @@ function useChatState() {
     showHeard();
   });
 
-  const onFinal = useEffectEvent((text: string) => {
+  const onFinal = useEffectEvent((text: string, ended = false) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     bargeIn();
     utteranceRef.current = [utteranceRef.current, trimmed].filter(Boolean).join(" ");
     interimRef.current = "";
+    if (ended) return sendHeard();
     showHeard();
     sendSoon();
   });
@@ -436,9 +437,9 @@ function useChatState() {
   // マイクのオン・オフ。パネルを開いている間だけ動かす
   useEffect(() => {
     if (!open || !voiceOn || !voiceSupported) return;
-    const recognizer = createBrowserRecognizer({
+    const recognizer = createRecognizer({
       onInterim: (text) => onInterim(text),
-      onFinal: (text) => onFinal(text),
+      onFinal: (text, ended) => onFinal(text, ended),
       onVoice: (activity) => onVoice(activity),
       onListeningChange: setListening,
       onError: (message) => onRecognizerError(message),

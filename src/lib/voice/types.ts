@@ -1,14 +1,15 @@
 // 音声認識と読み上げの共通の入口。AI パネルはこの形だけを使う。
-// 音声認識はブラウザ標準（browser.ts）、読み上げは Google の声（google.ts）。替えるときも、この形に合わせる
+// 音声認識はブラウザ標準（browser.ts）かクラウド（cloud.ts）で、recognizer.ts が選ぶ。読み上げは Google の声（google.ts）。替えるときも、この形に合わせる
 // （docs/plan-develop-voice.md）。
 
 import type { VoiceActivity } from "./voice-activity";
 
 export type RecognizerHandlers = {
   onInterim: (text: string) => void; // 話している途中の文字起こし（いま話している区切りの分だけ）
-  onFinal: (text: string) => void; // 区切りが確定した文字起こし
+  // 区切りが確定した文字起こし。ended が true なら、話し終わりまで確かめてある（続きを待たずに送ってよい）
+  onFinal: (text: string, ended?: boolean) => void;
   onListeningChange: (listening: boolean) => void;
-  // 読み上げ中に、大きい音がした・人の声だった・静かになった。文字になるとは限らない。トラックを渡せる環境でだけ呼ぶ
+  // 読み上げ中に、大きい音がした・人の声だった・静かになった。文字になるとは限らない。エコーを消したマイクの音を測れる環境でだけ呼ぶ
   onVoice?: (activity: VoiceActivity) => void;
   onError: (message: string) => void; // 人に知らせるべき失敗（マイクが使えないなど）
 };
