@@ -1,7 +1,8 @@
 // 地図に描く経路の線を、交通手段ごとに経路のサービスで求める（プラン作りの段階 4）。サーバー側だけで使う。
 //
 // - 車（自家用車・レンタカー）: Google の Routes API（サーバー用のキー GOOGLE_MAPS_SERVER_API_KEY）
-// - 電車: Transitous（https://transitous.org/ 。公開されている無料の経路検索）。日本では取れない路線もある
+// - 電車: Transitous（https://transitous.org/ 。公開されている無料の経路検索）。日本では取れない路線もある。
+//   取れなかった区間は、車（Routes API）で道路に沿って描く
 // - 飛行機: 2 点のまま。弧は画面で描く（plan-route.ts の legLine）
 //
 // 求められなかったとき（キーがない・経路がない・サービスが落ちている）は、出発と到着を結ぶ直線にして、
@@ -40,8 +41,16 @@ export async function findLegPath(mode: TransportMode, from: LatLng, to: LatLng)
       found = await driveRoute(from, to);
       source = "routes_api";
     } else if (mode === "train") {
-      found = await trainRoute(from, to);
+      found = await trainRoute(from, to).catch((e) => {
+        console.error("電車の経路を求められませんでした", e);
+        return null;
+      });
       source = "transitous";
+      // 駅から離れた区間など、電車の経路がないときは、車で行くものとして道路に沿って描く
+      if (!found || found.length < 2) {
+        found = await driveRoute(from, to);
+        source = "routes_api";
+      }
     }
     if (!found || found.length < 2) return straight(from, to);
     // 道路や駅の上の点から始まるので、地図の印（出発と到着）とつながるよう両端を足す
