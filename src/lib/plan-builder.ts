@@ -5,7 +5,7 @@
 // 経路の線は、段階 4 で経路のサービスにつなぐまで、区間の出発と到着を結ぶ 2 点にしておく。
 
 import { z } from "zod";
-import type { LatLng, PlanDay, Spot } from "./plan";
+import type { LatLng, Leg, PlanDay, Spot } from "./plan";
 import { MAX_DAYS } from "./plan-schema";
 
 const name = z.string().trim().min(1).max(100);
@@ -97,6 +97,43 @@ export async function buildPlanDays(draft: DraftDays, resolveName: Resolve): Pro
     lodging: day.lodging ? spot(day.lodging) : null,
   }));
   return { ok: true, days };
+}
+
+// 回る場所どうしをつなぐ区間が抜けていたら、車の区間で補う（AI は電車の区間だけ書いて、駅から先を省くことがある）。
+// 駅から離れた場所へは、電車の経路がないので車で行くものとして、道路に沿って描く。時間と費用は距離からの目安
+export function addMissingLegs(day: PlanDay): PlanDay {
+  const connected = (a: string, b: string) => day.legs.some((l) => l.from === a && l.to === b);
+  const touched = (n: string) => day.legs.some((l) => l.from === n || l.to === n);
+  const added: Leg[] = [];
+  const connect = (a: Spot, b: Spot) => {
+    if (a.name === b.name || connected(a.name, b.name) || added.some((l) => l.from === a.name && l.to === b.name)) return;
+    const km = distanceKm(a, b);
+    added.push({
+      from: a.name,
+      to: b.name,
+      mode: "car",
+      minutes: Math.max(5, Math.round((km / 30) * 60)),
+      yen: Math.round((km * 20) / 100) * 100,
+      source: "ai_estimate",
+      path: [a, b].map(({ lat, lng }) => ({ lat, lng })),
+    });
+  };
+  const [first] = day.spots;
+  // 着いた場所（駅など）から、その日の最初の場所へ
+  if (first && !touched(first.name) && day.legs.length > 0) {
+    const last = day.legs[day.legs.length - 1];
+    connect({ name: last.to, ...last.path[last.path.length - 1] }, first);
+  }
+  for (let i = 1; i < day.spots.length; i++) connect(day.spots[i - 1], day.spots[i]);
+  return added.length === 0 ? day : { ...day, legs: [...day.legs, ...added] };
+}
+
+function distanceKm(a: LatLng, b: LatLng): number {
+  const rad = Math.PI / 180;
+  const h =
+    Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
 }
 
 // 保存したプランを、AI が書く形に戻す。AI が一部だけを直して保存し直すとき、ほかの日の中身を落とさないように渡す
