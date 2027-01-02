@@ -42,6 +42,11 @@ export async function findLegPath(mode: TransportMode, from: LatLng, to: LatLng)
     } else if (mode === "train") {
       found = await trainRoute(from, to);
       source = "transitous";
+      // 電車の経路が取れない区間（駅から離れた場所など）は、車の道路に沿った線にする
+      if (!found || found.length < 2) {
+        found = await driveRoute(from, to);
+        source = "routes_api";
+      }
     }
     if (!found || found.length < 2) return straight(from, to);
     // 道路や駅の上の点から始まるので、地図の印（出発と到着）とつながるよう両端を足す

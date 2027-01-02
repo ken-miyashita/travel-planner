@@ -3,7 +3,7 @@
 import { AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { useEffect } from "react";
 import { lodgingPosition, planPoints, type Lodging, type LodgingOption, type Spot } from "@/lib/plan";
-import { dayColor, legLine, legShape, usesTransitous } from "@/lib/plan-route";
+import { dayColor, legLine, legLineShape, usesTransitous } from "@/lib/plan-route";
 import { usePlans } from "./plans";
 
 // 地図の上のプランの表示（docs/ui-components.md）: 経路・出発地点マーク・宿マーク・凡例。
@@ -23,7 +23,7 @@ export function PlanRoute({ fitRoute }: { fitRoute: FitRoute }) {
     shownPlan.days.forEach((day, i) => {
       const color = dayColor(i);
       for (const leg of day.legs) {
-        const shape = legShape(leg.mode);
+        const shape = legLineShape(leg);
         const path = legLine(leg.mode, leg.path);
         // 下に白い縁を敷いて、地図の道や線路の上でも線が見えるようにする
         lines.push(new google.maps.Polyline({ map, path, strokeColor: "#ffffff", strokeOpacity: 0.9, strokeWeight: 9, zIndex: 1, clickable: false }));

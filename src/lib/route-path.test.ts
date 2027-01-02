@@ -202,6 +202,28 @@ describe("findLegPath（電車: Transitous）", () => {
   });
 });
 
+describe("findLegPath（電車が取れないとき）", () => {
+  it("電車の経路が取れなければ、車の道路に沿った線にする", async () => {
+    vi.stubEnv("GOOGLE_MAPS_SERVER_API_KEY", "test-key");
+    fetchMock.mockResolvedValueOnce(json({ itineraries: [] }));
+    fetchMock.mockResolvedValueOnce(json({ routes: [{ polyline: { encodedPolyline: SAMPLE } }] }));
+
+    const result = await findLegPath("train", YOKOHAMA, KANAZAWA);
+
+    expect(result.pathSource).toBe("routes_api");
+    expect(result.path).toContainEqual({ lat: 40.7, lng: -120.95 });
+    expect(String(fetchMock.mock.calls[1][0])).toBe("https://routes.googleapis.com/directions/v2:computeRoutes");
+  });
+
+  it("車も取れなければ直線にする", async () => {
+    vi.stubEnv("GOOGLE_MAPS_SERVER_API_KEY", "test-key");
+    fetchMock.mockResolvedValueOnce(json({ itineraries: [] }));
+    fetchMock.mockResolvedValueOnce(json({}, 500));
+
+    expect(await findLegPath("train", YOKOHAMA, KANAZAWA)).toEqual({ path: [YOKOHAMA, KANAZAWA], pathSource: "straight" });
+  });
+});
+
 describe("findLegPath（飛行機・同じ地点）", () => {
   it("飛行機は問い合わせず 2 点のまま（弧は画面で描く）", async () => {
     expect(await findLegPath("plane", YOKOHAMA, KANAZAWA)).toEqual({ path: [YOKOHAMA, KANAZAWA], pathSource: "straight" });

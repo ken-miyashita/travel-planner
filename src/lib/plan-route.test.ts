@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Leg, Plan } from "./plan";
-import { DAY_COLORS, arcPoints, dayColor, isStraightFallback, legLine, legShape, usesTransitous } from "./plan-route";
+import { DAY_COLORS, arcPoints, dayColor, isStraightFallback, legLine, legLineShape, legShape, usesTransitous } from "./plan-route";
 
 describe("dayColor", () => {
   it("日ごとに色を変え、足りなければ最初から繰り返す", () => {
@@ -114,5 +114,15 @@ describe("fitPaddingFor", () => {
   it("大きさが 0 でも負の値にならない", async () => {
     const { fitPaddingFor } = await import("./plan-route");
     expect(fitPaddingFor(pad, 0, 0)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+});
+
+describe("legLineShape", () => {
+  it("電車でも、車の経路で描いた区間は実線、電車の経路なら点線", () => {
+    expect(legLineShape({ mode: "train", pathSource: "routes_api" })).toBe("solid");
+    expect(legLineShape({ mode: "train", pathSource: "transitous" })).toBe("dashed");
+    expect(legLineShape({ mode: "train", pathSource: "straight" })).toBe("dashed");
+    expect(legLineShape({ mode: "car" })).toBe("solid");
+    expect(legLineShape({ mode: "plane", pathSource: "straight" })).toBe("arc");
   });
 });
