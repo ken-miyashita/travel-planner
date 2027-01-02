@@ -155,7 +155,7 @@ Web ページ一覧:
 
 ## 設定画面（`src/app/settings/page.tsx`）
 
-![設定画面。自宅の欄と、パスワード変更・ログアウトのダイアログボタン](figures/parts-settings.png)
+![設定画面。自宅の欄、iPad・iPhone の共有の手順、パスワード変更・ログアウトのダイアログボタン](figures/parts-settings.png)
 
 | 呼び名 | コードの名前 | 何か |
 |---|---|---|
