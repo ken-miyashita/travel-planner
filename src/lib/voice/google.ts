@@ -13,7 +13,7 @@ type Hooks = { onStart?: () => void; onEnd?: () => void };
 // 鳴らす部品。テストでは偽物に替える
 export type AudioPlayer = {
   // 鳴らし始めたら onStart、最後まで鳴ったら onEnd、鳴らせなかったら onError を呼ぶ
-  play(handlers: { onStart: () => void; onEnd: () => void; onError: () => void }): void;
+  play(handlers: { onStart: () => void; onEnd: () => void; onError: (reason?: string) => void }): void;
   stop(): void;
   setVolume?(volume: number): void; // 0〜1
 };
@@ -74,9 +74,9 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
             if (gen === generation) item.hooks?.onStart?.();
           },
           onEnd: () => finish(gen, item),
-          onError: () => {
+          onError: (reason) => {
             if (gen !== generation) return;
-            skip(gen, item, new Error("音声を鳴らせませんでした"));
+            skip(gen, item, new Error(`音声を鳴らせませんでした${reason ? `（${reason}）` : ""}`));
           },
         });
       },
@@ -189,8 +189,8 @@ export function createAudioElementPlayer(audio: Blob): AudioPlayer {
         onStart();
       };
       el.onended = () => settle(onEnd);
-      el.onerror = () => settle(onError);
-      el.play().catch(() => settle(onError));
+      el.onerror = () => settle(() => onError(`コード ${el.error?.code ?? "不明"}`));
+      el.play().catch((e: unknown) => settle(() => onError(e instanceof Error ? e.name : String(e))));
     },
     stop() {
       el.onplaying = el.onended = el.onerror = null;

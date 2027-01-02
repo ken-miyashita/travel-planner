@@ -402,7 +402,9 @@ function useChatState() {
 
   const onRecognizerError = useEffectEvent((message: string) => setError(message));
   const onVoiceStopped = useEffectEvent(() => clearHighlights());
-  const onSpeakError = useEffectEvent(() => setError("読み上げの音声を受け取れなかった文がありました（文字は上に出ています）"));
+  const onSpeakError = useEffectEvent((e: unknown) =>
+    setError(`読み上げられなかった文がありました（文字は上に出ています）。理由: ${e instanceof Error ? e.message : String(e)}`),
+  );
 
   // スピーカーのオン・オフ。パネルを開いている間だけ読み上げる
   useEffect(() => {
@@ -411,7 +413,7 @@ function useChatState() {
     speakerRef.current ??= createGoogleSpeaker({
       fetchAudio: fetchTtsAudio,
       createPlayer: createAudioElementPlayer,
-      onError: () => onSpeakError(),
+      onError: (e) => onSpeakError(e),
       onSpeakingChange: (on) => {
         setSpeaking(on);
         recognizerRef.current?.setSpeaking(on);
@@ -488,6 +490,7 @@ function useChatState() {
       interrupt();
       setOpen(false);
     } else {
+      if (speakerOn) unlockAudio(); // 開いてから一度も画面を触らずに声で話しても、読み上げられるように、この操作の中で呼ぶ
       setOpen(true);
     }
   }
@@ -532,7 +535,10 @@ function useChatState() {
     voiceOn,
     toggleVoice: () => setVoiceOn((v) => !v),
     speakerOn,
-    toggleSpeaker: () => setSpeakerOn((v) => !v),
+    toggleSpeaker: () => {
+      if (!speakerOn) unlockAudio();
+      setSpeakerOn((v) => !v);
+    },
     listening,
     speaking,
   };
