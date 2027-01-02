@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlanDay } from "./plan";
-import { buildPlanDays, carryHotels, draftDaysSchema, toDraftDays, type DraftDays } from "./plan-builder";
+import { addMissingLegs, buildPlanDays, carryHotels, draftDaysSchema, toDraftDays, type DraftDays } from "./plan-builder";
 import { parsePlanDays } from "./plan-schema";
 
 const coords: Record<string, { lat: number; lng: number }> = {
@@ -104,5 +104,32 @@ describe("toDraftDays", () => {
     if (!result.ok) throw new Error(result.error);
     expect(toDraftDays(result.days)).toEqual(draft);
     expect(draftDaysSchema.safeParse(toDraftDays(result.days)).success).toBe(true);
+  });
+});
+
+describe("addMissingLegs", () => {
+  const at = (name: string, lat: number, lng: number) => ({ name, lat, lng });
+  const station = at("金沢駅", 36.578, 136.648);
+  const day: PlanDay = {
+    spots: [at("兼六園", 36.562, 136.662), at("ひがし茶屋街", 36.572, 136.666)],
+    legs: [
+      { from: "上野駅", to: "金沢駅", mode: "train", minutes: 165, yen: 14000, source: "ai_estimate", path: [at("上野駅", 35.71, 139.78), station] },
+    ],
+    lodging: null,
+  };
+
+  it("駅から最初の場所、場所から次の場所の区間が抜けていたら、車で補う", () => {
+    const out = addMissingLegs(day);
+    expect(out.legs.slice(1).map((l) => [l.from, l.to, l.mode])).toEqual([
+      ["金沢駅", "兼六園", "car"],
+      ["兼六園", "ひがし茶屋街", "car"],
+    ]);
+    expect(out.legs[1].minutes).toBeGreaterThan(0);
+    expect(out.legs[1].path).toHaveLength(2);
+  });
+
+  it("区間がそろっていれば、そのまま返す", () => {
+    const full = addMissingLegs(day);
+    expect(addMissingLegs(full)).toBe(full);
   });
 });

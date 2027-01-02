@@ -19,7 +19,7 @@ import {
   type Plan,
   type TransportOption,
 } from "./plan";
-import { buildPlanDays, carryHotels, draftDaysSchema } from "./plan-builder";
+import { addMissingLegs, buildPlanDays, carryHotels, draftDaysSchema } from "./plan-builder";
 import { LODGING_CANDIDATES, PLACE_ID_PATTERN, getLodging, searchLodging } from "./lodging-search";
 import type { PlanEvent } from "./plan-events";
 import { attachLegPaths } from "./route-path";
@@ -285,8 +285,8 @@ export function createPlanningTools(supabase: SupabaseClient, emit: Emit) {
         if (!loaded) return fail("その旅行は見つかりませんでした");
         const built = await buildPlanDays(days, createResolver(supabase, loaded.trip));
         if (!built.ok) return fail(built.error);
-        // 経路の線を、交通手段ごとに経路のサービスで求める（求められなければ直線）
-        let routed = await attachLegPaths(built.days);
+        // 回る場所をつなぐ区間が抜けていれば車で補い、経路の線を交通手段ごとに経路のサービスで求める（求められなければ直線）
+        let routed = await attachLegPaths(built.days.map(addMissingLegs));
         // 作り直すときは、前に選んだ宿を引き継ぐ
         const before = plan_id ? loaded.plans.find((p) => p.id === plan_id) : undefined;
         if (before) routed = carryHotels(before.days, routed);
