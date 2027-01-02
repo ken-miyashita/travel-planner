@@ -164,6 +164,7 @@ export function createAudioElementPlayer(audio: Blob): AudioPlayer {
   // （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）
   const shared = isAppleTouchDevice();
   const el = shared ? getSharedEl() : new Audio();
+  el.volume = 1; // 使い回す要素には、前の読み上げで下げた音量が残っている
   let done = false;
   const release = () => {
     if (done) return;
