@@ -49,6 +49,15 @@ export function createCloudRecognizer(
   let results: Promise<void> = Promise.resolve(); // 返事の順番が入れ替わらないよう、話した順につなぐ
   let heard: string[] = []; // 文字になったが、まだ知らせていない分
 
+  let hearing = false; // 最後に知らせた、聞いている途中か
+
+  function tellHearing() {
+    const now = cutter.isVoiced() || waiting > 0;
+    if (now === hearing) return;
+    hearing = now;
+    handlers.onHearingChange?.(now);
+  }
+
   // エコーを消せないマイクでは、読み上げの声を人の声と間違えるので、読み上げ中は聞かない
   const deaf = () => speaking && capture !== null && !capture.echoCancelled;
 
@@ -56,6 +65,7 @@ export function createCloudRecognizer(
     cutter.reset();
     recent = new Float32Array(WINDOW_SAMPLES);
     if (detector.reset() && speaking) handlers.onVoice?.("end");
+    tellHearing();
   }
 
   // 続けて話しているか、まだ返事を待っているなら、まとめて 1 つの話しかけにする
@@ -81,6 +91,7 @@ export function createCloudRecognizer(
       if (signal.aborted) return;
       waiting--;
       tellHeard();
+      tellHearing();
     });
   }
 
@@ -96,6 +107,7 @@ export function createCloudRecognizer(
     const utterance = cutter.feed(frame, measured, activity);
     if (utterance) send(utterance);
     else if (wasVoiced && !cutter.isVoiced()) tellHeard();
+    tellHearing();
   }
 
   function closeCapture() {

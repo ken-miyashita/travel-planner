@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, type FormEvent, type KeyboardEvent } from 
 import { chatInputAction } from "@/lib/chat-input";
 import type { ChatNote } from "@/lib/chat-notes";
 import { useChat, type ChatStatus } from "./chat";
-import { MessageBubble } from "./message-bubble";
+import { HearingBubble, MessageBubble } from "./message-bubble";
 import { ChatWidgetView, SampleConversation } from "./plan-chat-widgets";
 import { usePlans } from "./plans";
 import { useSelectedPlaces } from "./selected-places";
@@ -125,14 +125,14 @@ export function TopicBar() {
 
 // 会話欄: AI との会話が流れる欄
 export function ChatLog() {
-  const { messages, notes, turn, status, error, heard, voiceSupported, voiceOn, sendPick, silence } = useChat();
+  const { messages, notes, turn, status, error, heard, hearing, voiceSupported, voiceOn, sendPick, silence } = useChat();
   const { sample } = usePlans();
   const { selectedIds: selectedPlaces } = useSelectedPlaces();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, turn, status, error, heard]);
+  }, [messages, turn, status, error, heard, hearing]);
 
   // 会話の終わりを見ているときに、欄の高さが変わっても（スマホのシートの大きさやキーボード）、終わりを見せたままにする
   const logRef = useRef<HTMLDivElement>(null);
@@ -167,7 +167,7 @@ export function ChatLog() {
       className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 text-sm leading-relaxed"
     >
       <SampleConversation />
-      {messages.length === 0 && notes.length === 0 && !turn && !heard && !sample && (
+      {messages.length === 0 && notes.length === 0 && !turn && !heard && !hearing && !sample && (
         <p className="text-zinc-500">
           {selectedPlaces.length > 0
             ? `${(voiceOn && voiceSupported) ? "話しかけて" : "聞いて"}みてください。例: 「この${selectedPlaces.length === 1 ? "場所" : ` ${selectedPlaces.length} か所`}の見どころは？」「どう回るといい？」`
@@ -192,6 +192,7 @@ export function ChatLog() {
       {turn?.widgets.map((w, j) => <ChatWidgetView key={j} widget={w} />)}
       {status !== "idle" && <p className="text-xs text-zinc-500">{STATUS_TEXT[status]}</p>}
       {heard && <MessageBubble role="user" text={heard} draft />}
+      {hearing && <HearingBubble />}
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
       <div ref={bottomRef} />
     </div>

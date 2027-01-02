@@ -93,6 +93,7 @@ function useChatState() {
   const [speakerOn, setSpeakerOn] = useState(true); // 読み上げ（デフォルトはオン）
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false); // 読み上げ中（音声を待っている間も含む）
+  const [hearing, setHearing] = useState(false); // 声を録音しているか、文字になるのを待っている（途中の文字を出せない方式だけ）
   const [heard, setHeard] = useState(""); // 話している途中の文字起こし（確定した分＋途中）
 
   // 音声の対応は、ブラウザの中でしか分からない（サーバーでの描画では false）
@@ -444,6 +445,7 @@ function useChatState() {
       onFinal: (text, ended) => onFinal(text, ended),
       onVoice: (activity) => onVoice(activity),
       onListeningChange: setListening,
+      onHearingChange: setHearing,
       onError: (message) => onRecognizerError(message),
     });
     recognizerRef.current = recognizer;
@@ -456,6 +458,7 @@ function useChatState() {
       utteranceRef.current = "";
       interimRef.current = "";
       setListening(false);
+      setHearing(false);
       setHeard("");
     };
   }, [open, voiceOn, voiceSupported]);
@@ -524,6 +527,7 @@ function useChatState() {
     status,
     error,
     heard,
+    hearing,
     input,
     setInput,
     sendInput,

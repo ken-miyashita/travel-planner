@@ -11,7 +11,7 @@ afterEach(() => void vi.useRealTimers());
 const flush = () => vi.advanceTimersByTimeAsync(0);
 
 function setup({ echoCancelled = true } = {}) {
-  const handlers = { onInterim: vi.fn(), onFinal: vi.fn(), onListeningChange: vi.fn(), onVoice: vi.fn(), onError: vi.fn() };
+  const handlers = { onInterim: vi.fn(), onFinal: vi.fn(), onListeningChange: vi.fn(), onHearingChange: vi.fn(), onVoice: vi.fn(), onError: vi.fn() };
   const captures: { on: CaptureHandlers; close: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> }[] = [];
   const open = vi.fn(async (on: CaptureHandlers) => {
     const c = { on, close: vi.fn(), resume: vi.fn() };
@@ -65,6 +65,32 @@ describe("クラウドの音声認識", () => {
     await sound(500, "noise");
     await sound(2000, "quiet");
     expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it("話し始めてから文字が届くまで、聞いている途中と知らせる。物音では知らせない", async () => {
+    const { recognizer, sound, answers, handlers } = setup();
+    recognizer.start();
+    await flush();
+    await sound(500, "noise");
+    await sound(1000, "quiet");
+    expect(handlers.onHearingChange).not.toHaveBeenCalled();
+    await sound(500, "voice");
+    expect(handlers.onHearingChange.mock.calls).toEqual([[true]]);
+    await sound(2000, "quiet");
+    expect(handlers.onHearingChange.mock.calls).toEqual([[true]]);
+    answers[0].resolve(""); // 言葉が見つからなくても、消す
+    await flush();
+    expect(handlers.onHearingChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("聞いている途中で止めたら、聞いている途中の知らせも取り消す", async () => {
+    const { recognizer, sound, handlers } = setup();
+    recognizer.start();
+    await flush();
+    await sound(500, "voice");
+    await sound(1000, "quiet");
+    recognizer.stop();
+    expect(handlers.onHearingChange).toHaveBeenLastCalledWith(false);
   });
 
   it("返事を待っている間に続きを話したら、話した順につないで 1 回で知らせる", async () => {
