@@ -20,6 +20,7 @@ const DRAW_TIMEOUT_MS = 30_000;
 const STUB_PACKAGES = {
   "@vis.gl/react-google-maps": "stubs/maps.tsx",
   "@googlemaps/markerclusterer": "stubs/maps.tsx",
+  "next/headers": "stubs/headers.ts",
   "next/link": "stubs/link.tsx",
   "next/navigation": "stubs/navigation.ts",
 };

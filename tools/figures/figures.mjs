@@ -184,6 +184,7 @@ export const FIGURES = [
     viewport: PHONE,
     labels: [
       { side: "left", name: "自宅の欄", code: "HomeForm", kind: "common", at: [0, 0.5] },
+      { side: "left", name: "iPad・iPhone の共有の手順", code: "IosShareGuide", kind: "common", at: [0, 0.5] },
       { side: "right", name: "ダイアログボタン", code: "DialogButton", kind: "common", at: [0.9, 0.5] },
     ],
   },

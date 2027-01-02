@@ -44,3 +44,11 @@ describe("ログインしたあとに戻る場所", () => {
     }
   });
 });
+
+describe("iPad・iPhone のショートカットから開いたとき", () => {
+  it("URL エンコードされた url を読める", () => {
+    const shared = "https://example.com/a?x=1&y=2#top";
+    const opened = new URL(`https://travel.example.com/register?url=${encodeURIComponent(shared)}`);
+    expect(readShare(Object.fromEntries(opened.searchParams))).toEqual({ url: shared });
+  });
+});
