@@ -84,6 +84,7 @@ export function createVoiceActivityDetector() {
       }
       return null;
     },
+    isActive: () => active,
     // 測るのをやめる。音の途中だったら true
     reset(): boolean {
       const wasActive = active;

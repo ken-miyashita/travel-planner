@@ -39,8 +39,9 @@
 - 開いている旅行は `PlansProvider`（`src/app/plans.tsx`、ルートの `layout.tsx`）が 1 つだけ持つ（決まりは `src/lib/plan-state.ts`）。画面の操作は状態を直接変え、AI のツールは出来事（`src/lib/plan-events.ts`）で同じ状態を変える。`/api/chat` には id だけを送り、サーバーが読み直して AI に伝える。URL の `?trip=` は `src/app/open-trip-url.tsx` が合わせる
 - 旅行を閉じたら、AI パネルはそれより前の会話を `/api/chat` に送らない（「閉じた」と伝えるだけでは、AI が旅行の話を続けるため）。会話欄の区切りと「新規の旅行」の最初の言葉は `src/lib/chat-notes.ts` で、画面の中だけで持ち、AI には送らない
 - 読み上げの声をマイクが拾わないよう、パソコンの Chrome（135 以降）では、エコーキャンセルをかけたマイクの音（`src/lib/voice/microphone.ts`）を音声認識に渡す（`src/lib/voice/browser.ts`）。渡せない環境（スマホなど）と、渡してもうまく動かないときは、読み上げ中だけ聞き取りを止める。聞き取った文字を読み上げた文と比べて捨てる方法には戻さない（人の言葉まで捨ててしまうため）
+- 音声認識の方式は `src/lib/voice/recognizer.ts` の `recognitionMethod()` だけで選ぶ（今は iPad・iPhone がクラウド、ほかはブラウザ）。クラウド（`src/lib/voice/cloud.ts`）は、マイクを開いたままにし、話し終わるごとに録音を `/api/stt` に送って Google Cloud Speech-to-Text で文字にする。端末の種類で分ける処理を、方式の中に書かない
 - 読み上げに重なった短い言葉は、音声認識に届いても文字にならないことがあるので、エコーを消したマイクの音の、大きさと声の高さの有無でも人の声に気づく（決まりは `src/lib/voice/voice-activity.ts`）。音だけで止めるのは読み上げだけで、返答は止めない（咳などの間違いで返答を失わないため）。文字が届いたら返答も止める
-- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`。プランの車の経路の Routes API にも使う）
+- Google Maps のキーは 2 つに分ける。ブラウザ用 `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`（Maps JavaScript API、リファラー制限）と、サーバー用 `GOOGLE_MAPS_SERVER_API_KEY`（Geocoding API。チャットの読み上げの Cloud Text-to-Speech API にも使う。`src/lib/tts.ts`。クラウドの音声認識の Cloud Speech-to-Text API にも使う。`src/lib/stt.ts`。プランの車の経路の Routes API にも使う）
 - プランの経路の線は、保存するときにサーバーで求める（`src/lib/route-path.ts`）。車は Routes API、電車は Transitous（無料の経路検索。キーはいらない）。求められなければ直線にする。Transitous の利用条件で、`User-Agent` にアプリの名前・版・連絡先を入れ、地図に出典（Transitous と OpenStreetMap）のリンクを出す。利用条件にソースコードの公開（OSI のライセンス）があるので、リポジトリは MIT ライセンス（`LICENSE`）にしている
 - プランの宿の候補は、Places API (New) で探す（`src/lib/lodging-search.ts`、サーバー用のキー）。宿の名前とリンクは AI に書かせず、選んだときにサーバーが ID から読み直す
 - 保存時は、サーバーが元ページを取ってきて本文と写真の URL を取り出す（`src/lib/fetch-page.ts`。内部ネットワークのアドレスには接続しない）。地名や関連地名（`related_places`）が空なら Claude が本文から決める（`src/lib/ai.ts`、モデルは `claude-haiku-5-5`、構造化出力）

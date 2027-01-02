@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { unlockAudio } from "@/lib/voice/google";
 import { usePlans } from "./plans";
 
 const PAGE_ITEMS = [
@@ -70,6 +71,7 @@ export function Menu() {
           type="button"
           onClick={() => {
             setOpen(false);
+            unlockAudio(); // AI パネルが開いて話しかけるので、iPad などで読み上げられるよう、この操作の中で呼ぶ
             startNewTrip();
           }}
           className={ITEM}

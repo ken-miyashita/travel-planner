@@ -107,6 +107,7 @@ AI と話す（AI シート）:
 | 会話の区切り | `ChatDivider`（同上。データは `ChatNote`） | 旅行を開いた・閉じたところに入る線と説明。閉じた区切りより前の会話を、AI は覚えていない |
 | 最初の言葉 | `newTripGreeting`（`src/lib/chat-notes.ts`） | 「新規の旅行」を押したときに、AI パネルが話しかける決まった文 |
 | 発言 | `MessageBubble`（`src/app/message-bubble.tsx`） | 会話欄の中の、1 つ 1 つの発言 |
+| 聞き取り中の印 | `HearingBubble`（同上） | 声を録音している間と、文字になるのを待っている間に出す、動く「…」。途中の文字を出せない iPad・iPhone でだけ出る |
 | 会話欄の部品 | `ChatWidgetView`（`src/app/plan-chat-widgets.tsx`。データは `ChatWidget`） | AI の返答のすぐ下に出す、交通案カード・比較表・旅行一覧・宿の候補カードのどれか |
 | 交通案カード | `TransportOptionCard`（`src/app/plan-chat-widgets.tsx`） | 会話欄に出す、交通手段の案。一番新しい返答のものは、押すと選べる |
 | 比較表 | `PlanComparisonTable` | 会話欄に出す、プランを比べる表。旅行をまたぐときは見出しに旅行の名前も出す |

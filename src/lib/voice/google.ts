@@ -5,6 +5,7 @@
 // 前の文を鳴らしている間に次の文の音声が届き、つなぎ目で待たずに済む。
 // 音声を受け取れなかった文や鳴らせなかった文は飛ばし、onError で知らせて次の文に進む。
 
+import { isAppleTouchDevice } from "./device";
 import type { Speaker } from "./types";
 
 type Hooks = { onStart?: () => void; onEnd?: () => void };
@@ -12,7 +13,7 @@ type Hooks = { onStart?: () => void; onEnd?: () => void };
 // 鳴らす部品。テストでは偽物に替える
 export type AudioPlayer = {
   // 鳴らし始めたら onStart、最後まで鳴ったら onEnd、鳴らせなかったら onError を呼ぶ
-  play(handlers: { onStart: () => void; onEnd: () => void; onError: () => void }): void;
+  play(handlers: { onStart: () => void; onEnd: () => void; onError: (reason?: string) => void }): void;
   stop(): void;
   setVolume?(volume: number): void; // 0〜1
 };
@@ -73,9 +74,9 @@ export function createGoogleSpeaker(deps: GoogleSpeakerDeps): Speaker {
             if (gen === generation) item.hooks?.onStart?.();
           },
           onEnd: () => finish(gen, item),
-          onError: () => {
+          onError: (reason) => {
             if (gen !== generation) return;
-            skip(gen, item, new Error("音声を鳴らせませんでした"));
+            skip(gen, item, new Error(`音声を鳴らせませんでした${reason ? `（${reason}）` : ""}`));
           },
         });
       },
@@ -139,14 +140,6 @@ const SILENT_WAV =
 let sharedEl: HTMLAudioElement | null = null;
 let inUse = false;
 
-// 音声要素を使い回すのは、iPad・iPhone だけ。パソコンの Chrome は文ごとに新しい要素で鳴らす
-// （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）。iPadOS は Mac と名乗ることがあるので、タッチの有無も見る
-export function needsUnlockedAudio(): boolean {
-  if (typeof navigator === "undefined") return false;
-  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
-  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-}
-
 function getSharedEl(): HTMLAudioElement {
   sharedEl ??= new Audio();
   return sharedEl;
@@ -154,7 +147,7 @@ function getSharedEl(): HTMLAudioElement {
 
 // 画面を触った操作の中で呼ぶ。読み上げ中は触らない
 export function unlockAudio(): void {
-  if (typeof Audio === "undefined" || inUse || !needsUnlockedAudio()) return;
+  if (typeof Audio === "undefined" || inUse || !isAppleTouchDevice()) return;
   const el = getSharedEl();
   el.src = SILENT_WAV;
   el.play().then(
@@ -167,7 +160,9 @@ export function unlockAudio(): void {
 
 export function createAudioElementPlayer(audio: Blob): AudioPlayer {
   const url = URL.createObjectURL(audio);
-  const shared = needsUnlockedAudio();
+  // 音声要素を使い回すのは、iPad・iPhone だけ。パソコンの Chrome は文ごとに新しい要素で鳴らす
+  // （使い回すと、複数の文のうち 1 つおきに鳴らなくなった）
+  const shared = isAppleTouchDevice();
   const el = shared ? getSharedEl() : new Audio();
   let done = false;
   const release = () => {
@@ -194,8 +189,8 @@ export function createAudioElementPlayer(audio: Blob): AudioPlayer {
         onStart();
       };
       el.onended = () => settle(onEnd);
-      el.onerror = () => settle(onError);
-      el.play().catch(() => settle(onError));
+      el.onerror = () => settle(() => onError(`コード ${el.error?.code ?? "不明"}`));
+      el.play().catch((e: unknown) => settle(() => onError(e instanceof Error ? e.name : String(e))));
     },
     stop() {
       el.onplaying = el.onended = el.onerror = null;
